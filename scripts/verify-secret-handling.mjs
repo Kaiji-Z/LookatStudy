@@ -47,7 +47,7 @@ async function makeDb() {
 // ── T1 settings 密钥闸 + 协议三件套 ──
 {
   const ipc = read("src/main/ipc/index.ts");
-  check("T1 settings:get 对 secret 键恒 null", ipc.includes("if (isSecretKey(key)) return null;") && ipc.includes('/_api_key$/'));
+  check("T1 settings:get 对 secret 键恒 null", ipc.includes("if (isSecretKey(key)) return null;") && ipc.includes('key.endsWith("_api_key")'));
   check("T1 settings:has 布尔通道注册", ipc.includes('handle("settings:has"'));
   const types = read("shared/types.ts");
   check("T1 ApiExpose 有 hasSetting", types.includes("hasSetting(key: SettingKey): Promise<boolean>;"));

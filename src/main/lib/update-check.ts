@@ -44,7 +44,7 @@ export function compareVersions(current: string, tag: string): number {
 
 /** 从 releases/latest 的最终跳转 URL 抽 tag(…/releases/tag/v0.35.0 → v0.35.0);非 tag 页 → null。 */
 export function tagFromReleaseUrl(url: string): string | null {
-  const m = /\/releases\/tag\/(v?[0-9][\w.\-]*)/i.exec(url);
+  const m = /\/releases\/tag\/(v?[0-9][\w.-]*)/i.exec(url);
   return m ? m[1]! : null;
 }
 

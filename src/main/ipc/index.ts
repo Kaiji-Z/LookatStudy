@@ -1157,7 +1157,7 @@ export function registerSettingsHandlers(deps: RuntimeDeps): void {
   // 密钥类设置永不回传明文(2026-09-13 审计 P1):渲染层展示不可信课程内容,
   // XSS+settings:get 曾是"一次 invoke 打包外传全部厂商 key"的原语,serve 模式下
   // 更是 WS 信道。已配置态一律走 hasSetting 布尔,改 key 须整体重输。
-  const isSecretKey = (key: string) => /_api_key$/.test(key);
+  const isSecretKey = (key: string) => key.endsWith("_api_key");
   handle(
     "settings:get",
     async (_e, key: SettingKey): Promise<string | null> => {
@@ -1338,7 +1338,7 @@ export function registerSoulHandlers(): void {
 /* ---------- Agent 引擎 + Proposal（M2） ---------- */
 
 export function registerAgentHandlers(deps: RuntimeDeps): void {
-  // agent 对话：流式 token 通过 chat:token 事件推（mainWindow 注入到 handleAgentChat）
+  // agent 对话：流式 parts 通过 chat:part 事件推（mainWindow 注入到 handleAgentChat）
   handle(
     "agent:chat",
     async (_e, nodeId: string, userMessage: string, locale?: string | null) => {

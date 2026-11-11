@@ -493,7 +493,7 @@ export function buildProfileInjection(profile: LearnerProfile, locale: string): 
     lines.push(
       isEn
         ? `[Motive adaptation] The motive reflects why the learner is here, not a content boundary — never suggest skipping, skimming, or dismissing any lesson because of it; what to learn is always up to the learner. Never mention motivation theory, stages, or internalization to the learner, and never judge why they learn — these only shape how you teach, never what you say about them. Coaching stance for this motive: ${coachEn[stage]}`
-        : `【动机适配】学习动机反映学习者为什么来，不是内容边界——不据此建议跳过、略讲或贬低任何课程内容，内容取舍永远由学习者自己决定。绝不对学习者提及动机理论、阶段、内化等概念，不评价其\"为什么学\"——这些只决定你怎么教，不进入对话内容。当前动机的教学姿态：${coachZh[stage]}`,
+        : `【动机适配】学习动机反映学习者为什么来，不是内容边界——不据此建议跳过、略讲或贬低任何课程内容，内容取舍永远由学习者自己决定。绝不对学习者提及动机理论、阶段、内化等概念，不评价其"为什么学"——这些只决定你怎么教，不进入对话内容。当前动机的教学姿态：${coachZh[stage]}`,
     );
   }
 

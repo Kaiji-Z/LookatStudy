@@ -16,6 +16,22 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+### Fixed
+
+- 设置页「AI 模型/看图模型」弹窗的看图测试此前在 Electron 里静默退化为测主模型:preload 桥 `testLlmConnection` 漏转发 `{ vision: true }` 参数(serve/web 模式不受影响),现补齐。
+- `schema.ts`(drizzle)对 `schema.sql`(真源)的两处漂移:`canvas_items.pinned` NOT NULL 不一致、`content_node_translations` 缺 `UNIQUE(node_id, locale)` 约束;`verify-db` 新增表/列名平价守卫,此后此类漂移机器拦截。
+
+### Changed
+
+- 移除零消费者的旧流式事件 `chat:token`/`chat:toolCall`/`chat:proposal` 及其回调链(AgentEvents 旧三回调、18 处内部调用点、两处发射端):渲染层自 v0.2 起只消费 parts 协议,旧事件每轮流式白发 IPC;verify-stream-parts T8 改为退役守卫防回潮。
+- 重采样收口:`audio-file-decode` 的本地 `resampleTo16k` 副本(与 `@shared/resampleLinear` 逐行同算法)改为薄封装调用 shared 实现。
+- 中文 locale 判断统一走 `shared/locales.isZhLocale`(agent-engine/vision-bridge/asr-tiers/asr-service 共 6 处内联 `startsWith("zh")` 收口,顺带补齐大小写不敏感;subtitle-parse 清两处恒真短路冗余)。
+
+### Removed
+
+- 全仓审计清理:零引用死代码 `local-import-service.ts` / `useDragPan.ts` / `motion-presets.ts`(verify-motion-infra T18 随之退役)/ `build-seed-json.mjs`(旧种子生成器,误跑会覆写现行种子);脚手架残留依赖 9 个(zustand/clsx/cva/tailwind-merge/react-query/MCP SDK/drizzle-kit/vite-plugin-electron-renderer/vitest)与必失败的 `npm run test`(仓内无 vitest 测试文件);`@types/pngjs` 归位 devDependencies;10 个已并入 main 的本地 feat 分支。
+- 文档数字对齐现实:AGENTS.md 处理器表 126→141、verify 套件数 123→133、ui-test 断言数改为按分支浮动表述;README 套件数 132→133、状态 v0.39.1→v0.43.0;ci.yml 步骤标签 130→133。
+
 ## [0.43.0] - 2026-11-05
 
 ### Added

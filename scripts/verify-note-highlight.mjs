@@ -42,7 +42,8 @@ const cs = read("src/renderer/components/ChatStream.tsx");
 const app = read("src/renderer/App.tsx");
 const cc = read("src/renderer/components/companion/CompanionCreature.tsx");
 const css = read("src/renderer/index.css");
-const mainIdx = read("src/main/index.ts");
+// 2026-11-11 大手术:runHighlightTest 自 index.ts 迁至 dev-harness/highlight-test.ts
+const mainIdx = read("src/main/dev-harness/highlight-test.ts");
 const pkg = JSON.parse(read("package.json"));
 
 /* T1 通道面 */

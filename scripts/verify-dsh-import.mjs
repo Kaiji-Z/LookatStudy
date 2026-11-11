@@ -427,7 +427,8 @@ test("接线:i18n 双语 + shared types(DshImportSummary/ApiExpose 三方法)", 
 });
 
 test("ui-test:dsh 导入端到端断言在场", () => {
-  const idx = read("../src/main/index.ts");
+  // 2026-11-11 大手术:runUiTest 自 index.ts 迁至 dev-harness/ui-test.ts
+  const idx = read("../src/main/dev-harness/ui-test.ts");
   assert.ok(idx.includes("dsh-import:"), "T: ui-test 套件标记");
   assert.ok(idx.includes("dshImportFromText"), "T: 真 IPC 通道被测");
 });

@@ -16,6 +16,10 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+### Changed
+
+- **主进程入口瘦身手术(2026-11-11)**:`src/main/index.ts` 5179 → 325 行——self-test/ui-test/shots/test-highlight 四套测试脚手架(~4850 行)迁至 `src/main/dev-harness/` 独立模块,生产入口只留窗口生命周期 + init + flag 分发;`PROJECT_ROOT` 改显式传参(rollup chunk 平铺布局下 `__dirname` 推导不可靠);三个 ui-test 套件守卫(verify-dsh-import/verify-pane-resize/verify-pane-tiers)与 verify-note-highlight 的源级锚点随迁新文件。
+
 ### Fixed
 
 - 设置页「AI 模型/看图模型」弹窗的看图测试此前在 Electron 里静默退化为测主模型:preload 桥 `testLlmConnection` 漏转发 `{ vision: true }` 参数(serve/web 模式不受影响),现补齐。

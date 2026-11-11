@@ -245,7 +245,8 @@ test("SettingKey:pane_width_left / pane_width_mid 已注册(preload 零 as 断�
 });
 
 test("ui-test:pane-resize 断言在场(真 GUI 拖拽/持久化/重置/T3 无柄)", () => {
-  const idx = read("../src/main/index.ts");
+  // 2026-11-11 大手术:runUiTest 自 index.ts 迁至 dev-harness/ui-test.ts
+  const idx = read("../src/main/dev-harness/ui-test.ts");
   assert.ok(idx.includes("pane-resize:"), "T: ui-test 套件标记");
   assert.ok(idx.includes("pane-handle-rail"), "T: 手柄 testid 被断言");
 });

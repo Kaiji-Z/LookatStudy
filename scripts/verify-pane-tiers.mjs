@@ -90,7 +90,8 @@ test("抽屉宽度视口相对(w-full+max-w 帽,无固定 px 宽);手机端全�
 });
 
 test("ui-test 抽屉窄屏守卫在(420px 零水平溢出断言)", () => {
-  const idx = readFileSync(new URL("../src/main/index.ts", import.meta.url), "utf8");
+  // 2026-11-11 大手术:runUiTest 自 index.ts 迁至 dev-harness/ui-test.ts
+  const idx = readFileSync(new URL("../src/main/dev-harness/ui-test.ts", import.meta.url), "utf8");
   assert.ok(idx.includes("no horizontal overflow at 420px"), "T: ui-test 420px 抽屉零溢出断言在场");
 });
 

@@ -325,8 +325,8 @@ export const canvasItems = sqliteTable("canvas_items", {
   title: text("title"),
   /** JSON 序列化的产物数据(与 tool execute 返回一致) */
   data: text("data").notNull(),
-  /** 用户置顶(0/1) */
-  pinned: integer("pinned").notNull().default(0),
+  /** 用户置顶(0/1;schema.sql 真源为可空 DEFAULT 0,此处保持一致) */
+  pinned: integer("pinned").default(0),
   createdAt: text("created_at")
     .notNull()
     .default(sql`(CURRENT_TIMESTAMP)`),
@@ -442,5 +442,8 @@ export const contentNodeTranslations = sqliteTable("content_node_translations", 
   title: text("title").notNull(),
   content: text("content"),
   summary: text("summary"),
-});
+}, (t) => [
+  // 与 schema.sql 的 UNIQUE(node_id, locale) 对齐:一节点一语言一行
+  uniqueIndex("idx_translations_node_locale").on(t.nodeId, t.locale),
+]);
 

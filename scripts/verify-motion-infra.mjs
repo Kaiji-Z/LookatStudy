@@ -79,8 +79,8 @@ check("T16 CelebrationLayer reduced 降级(静态图标)", layer.includes("usePr
 const hook = read("src/renderer/lib/usePrefersReducedMotion.ts");
 check("T17 usePrefersReducedMotion useSyncExternalStore", hook.includes("useSyncExternalStore") && hook.includes("matchMedia"));
 
-const presets = read("src/renderer/lib/motion-presets.ts");
-check("T18 motion-presets 弹簧/stagger 变体", presets.includes("springBrand") && presets.includes("staggerContainer"));
+// T18(motion-presets 弹簧/stagger 变体)已随死文件删除退役:
+// 该预设模块零引用(CelebrationLayer 直连 motion/react),2026-11-11 全仓审计定谳。
 
 /* ---- App 挂载 + 订阅 ---- */
 const app = read("src/renderer/App.tsx");

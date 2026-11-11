@@ -9,7 +9,6 @@
  *   - proposal part 保留应用/拒绝卡
  *
  * 渲染层订阅 chat:part 事件(见 useChatStream hook),累积成 parts[]。
- * 兼容期同时订阅 chat:token(转成 text part),保证旧 onTextDelta 流不丢。
  *
  * 注意:本组件只负责"展示"。输入由 ChatComposer 负责。
  */

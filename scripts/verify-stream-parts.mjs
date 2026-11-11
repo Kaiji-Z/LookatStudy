@@ -4,16 +4,15 @@
  * 不调真 LLM（那需要 key + 网络，是 live-test 的事）。
  * 本测试验证渲染层会怎么消费 part 流：按 type 累积到 message.parts[]。
  *
- * 这是 M0 的 closed-loop 证据：证明协议升级没破坏现有 onTextDelta/onToolCall，
- * 且新的 onPart 能正确透传 reasoning/tool-result 给渲染层。
+ * 这是 M0 的 closed-loop 证据：证明 onPart 能正确透传 reasoning/tool-result 给渲染层。
  *
  * 核心不变量：
  *   1. ChatStreamPart 是判别联合（discriminated union），type 字段决定形状
  *   2. 渲染层累积逻辑：text/reasoning 合并相邻同类型；tool-start→result 配对
- *   3. 向后兼容：onTextDelta 仍被调用（chat:token 事件不丢）
- *   4. 新事件 chat:part 与 chat:token 可并存
+ *   3. 旧流式事件 chat:token/toolCall/proposal 已退役(2026-11-11 移除,chat:part 唯一通道)
  */
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { accumulatePart, toolErrorVisibility } from "../shared/part-accumulator.ts";
 
 const TESTS = [];
@@ -218,21 +217,18 @@ test("T7 part.type 判别联合穷尽性", () => {
   }
 });
 
-// ---------- T8: 向后兼容——onPart 与 onTextDelta 不互相破坏 ----------
-test("T8 onPart 不替代 onTextDelta（兼容期并存）", () => {
-  // 模拟 agent-engine 的双发：text-delta 同时触发 onTextDelta 和 onPart
-  const tokenEvents = [];
-  const partEvents = [];
-  const mockEngine = (textDelta) => {
-    // 模拟 agent-engine.ts 第 236-238 行的逻辑
-    tokenEvents.push(textDelta); // onTextDelta
-    partEvents.push({ type: "text", text: textDelta }); // onPart
-  };
-  mockEngine("你");
-  mockEngine("好");
-  assert.deepStrictEqual(tokenEvents, ["你", "好"], "chat:token 事件不丢");
-  assert.strictEqual(partEvents.length, 2, "chat:part 也收到");
-  assert.strictEqual(partEvents[0].type, "text");
+// ---------- T8: 旧流式事件退役守卫(2026-11-11 全仓审计) ----------
+// chat:token/chat:toolCall/chat:proposal 自 v0.2 parts 协议起零渲染层消费者,
+// 每轮流式白发 IPC;本守卫锁它们不再回归(发射端与回调链一并移除)。
+test("T8 旧事件 chat:token/toolCall/proposal 已退役(不回潮)", () => {
+  const engine = readFileSync(
+    new URL("../src/main/services/agent/agent-engine.ts", import.meta.url),
+    "utf8",
+  );
+  assert.ok(!engine.includes('send("chat:token"'), "agent-engine 不应再发 chat:token");
+  assert.ok(!engine.includes('send("chat:toolCall"'), "agent-engine 不应再发 chat:toolCall");
+  assert.ok(!engine.includes('send("chat:proposal"'), "agent-engine 不应再发 chat:proposal");
+  assert.ok(!engine.includes("events.onTextDelta"), "AgentEvents 不应再被调用 onTextDelta(注释提及历史不算)");
 });
 
 // ---------- T9: 真·accumulatePart(shared) 一致性 + 纯函数 + 持久化往返 ----------

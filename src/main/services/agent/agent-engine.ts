@@ -56,7 +56,7 @@ import {
   appendMessage,
 } from "../thread-service.js";
 import { buildSystemPrompt } from "../souls/prompt-builder.js";
-import { resolveOutputLang } from "@shared/locales";
+import { resolveOutputLang, isZhLocale } from "@shared/locales";
 import { buildProfileInjection, parseProfileJson, emptyProfile, MBTI_TYPES } from "@shared/learner-profile";
 import { buildBaseAgentPrompt, buildSoulLangReminder, buildReviewTutorBlock } from "./base-prompt.js";
 import { REVIEW_END_TOOL_NAME, reviewXpKindForQuality, reviewRoundState } from "@shared/review-session";
@@ -77,11 +77,11 @@ import { summarizeToolPartsJson } from "../pure/tool-part-summary.js";
 
 type Db = SQLJsDatabase<typeof schema>;
 
-/** 流式事件回调 */
+/** 流式事件回调。
+ * 旧三回调 onTextDelta/onToolCall/onProposalCreated(对应 chat:token/chat:toolCall/
+ * chat:proposal 事件)2026-11-11 移除——渲染层自 v0.2 起只消费 parts 协议(chat:part),
+ * 三个旧事件零消费者,每轮流式白发 IPC。 */
 export interface AgentEvents {
-  onTextDelta?: (delta: string) => void;
-  onToolCall?: (name: string, args: unknown) => void;
-  onProposalCreated?: (proposalId: string, summary: string) => void;
   onError?: (message: string) => void;
   /**
    * v0.2 parts-based 流式协议：把 fullStream 里每种 part 类型透传给渲染层。
@@ -89,7 +89,7 @@ export interface AgentEvents {
    * 这是 Generative UI + thinking trace 的基础。
    *
    * part.type 取值：
-   *   "text"        { type, text }              ← 文本增量（与 onTextDelta 同源，二选一）
+   *   "text"        { type, text }              ← 文本增量
    *   "reasoning"   { type, text }              ← 思考过程（可折叠展示）
    *   "tool-start"  { type, toolName }          ← 工具开始执行（loading 态）
    *   "tool-result" { type, toolName, output }  ← 工具返回数据（Generative UI 产物）
@@ -305,7 +305,6 @@ export async function runAgentTurn(
       description: "读取当前学习节点的详细信息（标题、内容、掌握度）。只读。",
       inputSchema: z.object({}),
       execute: async () => {
-        events.onToolCall?.("get_node_info", {});
         return {
           title: node?.title,
           type: node?.type,
@@ -332,7 +331,6 @@ export async function runAgentTurn(
                   "如果当前节点没有关联图片,会返回空列表。",
             inputSchema: z.object({}),
             execute: async () => {
-              events.onToolCall?.("attach_node_images", {});
               const assets = listAssetsByNode(db, nodeId);
               if (assets.length === 0) {
                 return { images: [], message: "当前节点没有关联图片。" };
@@ -429,7 +427,6 @@ export async function runAgentTurn(
             message: `本回合答题观测已达上限（${RECORD_ANSWER_TURN_LIMIT} 次）。请引导学习者通过练习或考试产生真实答题观测。`,
           };
         }
-        events.onToolCall?.("record_answer", { correct, rationale });
         // Per-KC BKT: 将 KC 标题解析为下标
         let kcIndex: number | undefined;
         if (knowledgeComponent) {
@@ -463,16 +460,11 @@ export async function runAgentTurn(
       }),
       execute: async (input) => {
         const { rationale } = input;
-        events.onToolCall?.("mark_mastered", { rationale });
         const proposal = createProposal(db, {
           nodeId,
           operations: [{ type: "mark_mastered", nodeId }],
           rationale,
         });
-        events.onProposalCreated?.(
-          proposal.id,
-          `提议标记为已掌握：${rationale}`,
-        );
         return { proposalId: proposal.id, status: "pending", message: rationale };
       },
     }),
@@ -499,7 +491,6 @@ export async function runAgentTurn(
               if (opts?.reviewAlreadyEnded) {
                 return { status: "rejected", message: "本会话已收束过,不能再调用 end_review_session。" };
               }
-              events.onToolCall?.(REVIEW_END_TOOL_NAME, { quality });
               const result = recordReview(nodeId, quality);
               const xpKind = reviewXpKindForQuality(quality);
               if (xpKind === "correct") addXpCorrect(db);
@@ -550,13 +541,11 @@ export async function runAgentTurn(
           .describe("要修改的字段，只传要改的，其余保持不变"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("update_learner_profile", { rationale: input.rationale });
         const proposal = createProposal(db, {
           nodeId,
           operations: [{ type: "update_learner_profile", nodeId, profilePatch: input.patch }],
           rationale: input.rationale,
         });
-        events.onProposalCreated?.(proposal.id, `提议更新学习者画像：${input.rationale}`);
         return { proposalId: proposal.id, status: "pending", message: input.rationale };
       },
     }),
@@ -604,7 +593,6 @@ export async function runAgentTurn(
           ),
       }),
       execute: async (input) => {
-        events.onToolCall?.("show_concept_map", input);
         const { data, warnings } = sanitizeArtifact(
           { ...input, artifactType: "concept_map" },
           "concept_map",
@@ -635,7 +623,6 @@ export async function runAgentTurn(
           .describe("题目列表(1-5 题)"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("generate_quiz", input);
         const { data, warnings } = sanitizeArtifact({ ...input, artifactType: "quiz" }, "quiz");
         return warnings.length > 0 ? { ...(data as Record<string, unknown>), warnings } : data;
       },
@@ -661,7 +648,6 @@ export async function runAgentTurn(
           .describe("恰好 2 个选项"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("pose_guess", input);
         const { data, warnings } = sanitizeArtifact({ ...input, artifactType: "guess" }, "guess");
         return warnings.length > 0 ? { ...(data as Record<string, unknown>), warnings } : data;
       },
@@ -681,7 +667,6 @@ export async function runAgentTurn(
           .describe("表格行,每行单元格数 = headers.length"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("compare_table", input);
         const { data, warnings } = sanitizeArtifact(
           { ...input, artifactType: "compare_table" },
           "compare_table",
@@ -707,7 +692,6 @@ export async function runAgentTurn(
           .describe("Mermaid 语法代码(不含外层```),如 'flowchart TD\\n  A-->B'"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("draw_diagram", input);
         const { data, warnings } = sanitizeArtifact(
           { ...input, artifactType: "diagram" },
           "diagram",
@@ -736,7 +720,6 @@ export async function runAgentTurn(
           .describe("逐段讲解"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("show_code_walkthrough", input);
         const { data, warnings } = sanitizeArtifact(
           { ...input, artifactType: "code_walkthrough" },
           "code_walkthrough",
@@ -762,7 +745,6 @@ export async function runAgentTurn(
         nodeId: z.string().optional().describe("仅 category=node 时填当前节点 id"),
       }),
       execute: async (input) => {
-        events.onToolCall?.("remember", input);
         const res = await remember(
           db,
           input,
@@ -1025,7 +1007,6 @@ export async function runAgentTurn(
         chatWd.touch(); // 任何 part 都算活性(含 reasoning-delta)
         if (part.type === "text-delta") {
           full += part.text;
-          events.onTextDelta?.(part.text);
           emit({ type: "text", text: part.text });
         } else if (part.type === "reasoning-delta") {
           emit({ type: "reasoning", text: part.text });
@@ -1063,7 +1044,7 @@ export async function runAgentTurn(
           attemptMessages = fuse.cleanMessages.map((m) =>
             m.role === "user" && m.content === fuse.userText ? { role: "user" as const, content: bridged } : m,
           );
-          const zh = (locale ?? "zh-CN").startsWith("zh");
+          const zh = isZhLocale(locale ?? "zh-CN");
           const notice = zh
             ? "（图片通道自动切换：主模型拒收图片，已改为视觉模型转译。）\n\n"
             : "（Image channel auto-switched: main model rejected images, now using vision model transcription.）\n\n";
@@ -1076,7 +1057,7 @@ export async function runAgentTurn(
       }
       if (!downgraded) {
         attemptMessages = fuse.cleanMessages;
-        const zh = (locale ?? "zh-CN").startsWith("zh");
+        const zh = isZhLocale(locale ?? "zh-CN");
         const notice = zh
           ? "（图片通道自动切换：主模型拒收图片，本轮已跳过图片。）\n\n"
           : "（Image channel auto-switched: main model rejected images, images skipped this turn.）\n\n";
@@ -1151,12 +1132,6 @@ export async function handleAgentChat(
     nodeId,
     history,
     {
-      onTextDelta: (delta) => win?.send("chat:token", delta),
-      onToolCall: (name, args) =>
-        win?.send("chat:toolCall", name, JSON.stringify(args ?? {})),
-      onProposalCreated: (id, summary) => {
-        win?.send("chat:proposal", id, summary, "pending");
-      },
       onError: (msg) => win?.send("chat:error", msg, nodeId),
       // v0.2 parts 协议：把 reasoning/tool-start/tool-result/tool-error 透传给渲染层
       // (v0.23 第二参带会话标识,旧接口用 nodeId 充当;第三参同)
@@ -1360,12 +1335,6 @@ export async function handleAgentChatThread(
     focusNodeId,
     history,
     {
-      onTextDelta: (delta) => win?.send("chat:token", delta),
-      onToolCall: (name, args) =>
-        win?.send("chat:toolCall", name, JSON.stringify(args ?? {})),
-      onProposalCreated: (id, summary) => {
-        win?.send("chat:proposal", id, summary, "pending");
-      },
       onError: (msg) => win?.send("chat:error", msg, threadId),
       // v0.23: part 带 threadId(渲染层按 thread 分发)+focusNodeId(地图球后台指示)
       onPart: (part) => win?.send("chat:part", part, threadId, focusNodeId),

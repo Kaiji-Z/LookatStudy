@@ -700,7 +700,7 @@ export interface ApiExpose {
   getStreak(): Promise<Streak>;
   touchStreakToday(): Promise<Streak>;
 
-  /* Agent 引擎（M2：取代原 v2 占位。agentChat 自带流式推送 via chat:token 事件） */
+  /* Agent 引擎（M2：取代原 v2 占位。agentChat 自带流式推送 via chat:part 事件） */
   agentChat(nodeId: string, userMessage: string, locale?: string | null): Promise<string>;
   /** 中断当前正在流的 agent 回复（Stop 按钮） */
   abortAgentChat(nodeId: string): Promise<void>;
@@ -1253,15 +1253,10 @@ export type ChatStreamPart =
   | { type: "tool-error"; toolName: string; error: string };
 
 export interface IpcEvents {
-  "chat:token": (chunk: string) => void;
   /** v0.23 异步会话:done/error/part 末参带 threadId,渲染层按 thread 归位
    * (流式跟 thread 走,切节点后原 thread 后台继续输出)。 */
   "chat:done": (fullText: string, ids?: { userMessageId?: string; assistantMessageId?: string }, threadId?: string) => void;
   "chat:error": (error: string, threadId?: string) => void;
-  /** 工具调用事件（结构化，供聊天栏渲染工具条） */
-  "chat:toolCall": (name: string, args: string) => void;
-  /** 提议创建事件（结构化，供聊天栏渲染应用/拒绝卡） */
-  "chat:proposal": (proposalId: string, summary: string, status: string) => void;
   "import:progress": (message: string) => void;
   /** 后台导入任务结束（完成/失败/取消）。cancelled=true 表示用户主动取消。
    * 成功:planId=方案快照(课程包源),packable=可导出课程包(仅 github 来源);
@@ -1270,8 +1265,8 @@ export interface IpcEvents {
     | { ok: true; courseId: string; title: string; planId: string; reused: boolean; packable: boolean }
     | { ok: false; error: string; cancelled?: boolean; planId?: string }) => void;
   /**
-   * v0.2 parts-based 流式协议：把 fullStream 的 part 透传给渲染层。
-   * 与 chat:token 并存（兼容期），渲染层可二选一。M2 起优先用 chat:part。
+   * v0.2 parts-based 流式协议：把 fullStream 的 part 透传给渲染层（唯一流式通道；
+   * 旧 chat:token/chat:toolCall/chat:proposal 零消费者，2026-11-11 移除）。
    * v0.23:第二参 threadId(渲染层按 thread 分发),第三参 focusNodeId
    * (地图球后台流式指示:thread → 节点映射由事件直接携带)。
    */

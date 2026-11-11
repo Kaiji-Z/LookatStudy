@@ -171,8 +171,8 @@ const api = {
     ipcRenderer.invoke("agent:isReady")) as ApiExpose["isAgentReady"],
   getProviderPresets: (() =>
     ipcRenderer.invoke("agent:getProviderPresets")) as ApiExpose["getProviderPresets"],
-  testLlmConnection: (() =>
-    ipcRenderer.invoke("agent:testConnection")) as ApiExpose["testLlmConnection"],
+  testLlmConnection: ((opts?: { vision?: boolean }) =>
+    ipcRenderer.invoke("agent:testConnection", opts)) as ApiExpose["testLlmConnection"],
   testCustomProvider: ((input: CustomProviderInput) =>
     ipcRenderer.invoke("agent:testCustomProvider", input)) as ApiExpose["testCustomProvider"],
   testProvider: ((providerId: string, modelId?: string) =>

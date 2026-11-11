@@ -17,6 +17,7 @@
  */
 import { createHash } from "node:crypto";
 import { streamText } from "ai";
+import { isZhLocale } from "@shared/locales";
 import type { SQLJsDatabase } from "drizzle-orm/sql-js";
 import * as schema from "../../db/schema.js";
 import { readSettingsMap, resolveVisionLlm, classifyLlmError } from "./llm-client.js";
@@ -119,7 +120,7 @@ export function getVisionOverride(db: Db): { provider: string; model: string } |
  * ============================================================ */
 
 function isZh(outLang: string): boolean {
-  return outLang.startsWith("zh");
+  return isZhLocale(outLang);
 }
 
 /**

@@ -3,10 +3,10 @@
  *
  * wav 走自家纯函数 decodeWavPcm16(快,听写链路同源);其余格式走 audio-decode
  * (纯 JS/WASM:mp3/m4a/aac/flac/ogg/opus,spike 实测 Node CJS 可用,返回
- * {channelData: Float32Array[], sampleRate})。多声道混单声道 + 任意方向线性
- * 重采样(shared/resampleLinear 只会降采样,这里双向)。
+ * {channelData: Float32Array[], sampleRate})。多声道混单声道 + 线性重采样
+ * (@shared/resampleLinear,升降采样同式;16k 直通)。
  */
-import { decodeWavPcm16 } from "@shared/speech-wav";
+import { decodeWavPcm16, resampleLinear } from "@shared/speech-wav";
 
 export const AUDIO_IMPORT_EXTS = ["wav", "mp3", "m4a", "flac", "aac", "ogg", "opus"] as const;
 /** 视频容器(只取音轨):AAC 家族先直解,fragmented MP4(B站 DASH 等)走
@@ -14,20 +14,11 @@ export const AUDIO_IMPORT_EXTS = ["wav", "mp3", "m4a", "flac", "aac", "ogg", "op
  *  纯 JS 不解,指引外部转封装。 */
 export const VIDEO_IMPORT_EXTS = ["mp4", "m4v", "mov"] as const;
 
-/** 任意方向线性重采样(降采样与 @shared/resampleLinear 同式,升采样补插值)。 */
+/** 任意方向线性重采样,收口到 @shared/resampleLinear(升降同式);16k 直通零拷贝。
+ *  2026-11-11 审计:本地副本与 shared 逐行同算法,删重复实现。 */
 function resampleTo16k(input: Float32Array, srcRate: number): Float32Array {
   if (srcRate === 16000) return input;
-  const ratio = srcRate / 16000;
-  const outLen = Math.floor(input.length / ratio);
-  const out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const i0 = Math.floor(pos);
-    const i1 = Math.min(i0 + 1, input.length - 1);
-    const t = pos - i0;
-    out[i] = input[i0]! + (input[i1]! - input[i0]!) * t;
-  }
-  return out;
+  return resampleLinear(input, srcRate / 16000);
 }
 
 /** 多声道 → 单声道(平均)。 */

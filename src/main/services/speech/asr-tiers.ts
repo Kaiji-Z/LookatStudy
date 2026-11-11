@@ -6,6 +6,7 @@
  * 旧取值,后端仍解析(老库已配用户不受影响),UI 不再提供。
  * 语言提示由 UI locale 推导;推不出就交给模型自动检测。
  */
+import { isZhLocale } from "@shared/locales";
 
 export type AsrEngineTier = "local" | "groq" | "azure" | "custom";
 
@@ -40,7 +41,7 @@ export function resolveAsrTier(settings: Record<string, string | null>): AsrTier
 export function localeToWhisperLang(locale: string | null | undefined): string | undefined {
   if (!locale) return undefined;
   const l = locale.toLowerCase();
-  if (l.startsWith("zh")) return "zh";
+  if (isZhLocale(l)) return "zh";
   if (l.startsWith("en")) return "en";
   if (l.startsWith("ja")) return "ja";
   if (l.startsWith("ko")) return "ko";
@@ -51,7 +52,7 @@ export function localeToWhisperLang(locale: string | null | undefined): string |
 export function localeToBcp47(locale: string | null | undefined): string {
   if (!locale) return "zh-CN";
   const l = locale.toLowerCase();
-  if (l.startsWith("zh")) return "zh-CN";
+  if (isZhLocale(l)) return "zh-CN";
   if (l.startsWith("en")) return "en-US";
   if (l.startsWith("ja")) return "ja-JP";
   if (l.startsWith("ko")) return "ko-KR";

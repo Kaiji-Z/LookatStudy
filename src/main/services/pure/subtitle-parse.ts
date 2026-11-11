@@ -91,8 +91,8 @@ export function pickSubtitleFile(names: string[]): string | null {
     if (!m) return 99;
     const lang = m[1]!;
     if (lang === "zh-hans" || lang === "zh-cn" || lang.startsWith("zh-hans") || lang.startsWith("zh-cn")) return 0;
-    if (lang === "zh" || lang.startsWith("zh")) return 1;
-    if (lang === "en" || lang.startsWith("en")) return 2;
+    if (lang.startsWith("zh")) return 1;
+    if (lang.startsWith("en")) return 2;
     return 3;
   };
   let best: string | null = null;

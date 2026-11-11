@@ -11,6 +11,7 @@
  */
 
 import type { SpeechModelEntry } from "@shared/speech-types";
+import { isZhLocale } from "@shared/locales";
 import { decodeWavPcm16, resampleLinear } from "@shared/speech-wav";
 
 import { SPEECH_MODELS_MANIFEST } from "./speech-model-manifest";
@@ -73,7 +74,7 @@ function runLocal<T>(fn: () => Promise<T>): Promise<T> {
 // locale 以 zh 开头时用 opencc 归一成简体。懒建一次,失败静默回原文。
 let toSimplified: ((s: string) => string) | null = null;
 function normalizeChineseScript(text: string, locale?: string): string {
-  if (!text || !locale || !locale.toLowerCase().startsWith("zh")) return text;
+  if (!text || !locale || !isZhLocale(locale)) return text;
   try {
     if (toSimplified == null) {
       const OpenCC = require("opencc-js") as {

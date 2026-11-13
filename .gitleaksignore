@@ -1,0 +1,8 @@
+# gitleaks 指纹豁免(每行一个 Fingerprint,见 gitleaks 输出)
+#
+# 公开发布密钥的口令(设计见 android/README.md「签名」章节):
+# launcher.keystore 本身随仓库提交(Termux 官方 GitHub Release 同款思路,换固定签名
+# 使 APK 永久可覆盖升级),口令无保密价值、纯防误改,故明文写在构建脚本里。
+# gitleaks 将其误判为 generic-api-key(高熵随机串),此处按指纹明示豁免,非绕过。
+android/app/build.gradle.kts:generic-api-key:32
+android/app/build.gradle.kts:generic-api-key:34

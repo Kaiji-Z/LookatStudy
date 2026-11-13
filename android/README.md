@@ -8,7 +8,8 @@
    ghproxy）。安装脚本（仓库 `scripts/install-termux.sh`，随 Release 单独发布）做全部事情：
    - 中国时区自动切 TUNA apt 镜像（`getprop persist.sys.timezone` 判定；用 apt-get 而非
      pkg，绕过 pkg 的全球镜像测速）；非中国时区保持默认源
-   - `apt upgrade` 先行（全新 Termux 不升级直接装 Node 会 OpenSSL 链接错误）+ 依赖
+   - `apt full-upgrade` 先行（全新 Termux 不升级直接装 Node 会 OpenSSL 链接错误；
+     half-upgrade 的 libcurl/libssl 符号断裂只有 full 拉得齐）+ 依赖
      按需检测安装（nodejs-lts / curl / unzip，已装跳过）+ Node >= 20 版本验证
    - 便携包/语音引擎包下载：npmmirror 主源（npm 镜像，国内直连快；镜像版本落后于
      GitHub 最新 release 时自动走回退链，防同步滞后拿到旧版）→ GitHub 直连 →
@@ -42,13 +43,28 @@ powershell -File fetch-termux.ps1
 
 ```bash
 ./gradlew assembleRelease
-# 产物: app/build/outputs/apk/release/app-release.apk (debug 签名,可直接侧载)
+# 产物: app/build/outputs/apk/release/app-release.apk
 ```
 
 需要 JDK 17 + Android SDK 34。
+
+## 签名（覆盖升级的关键）
+
+release 构建用随仓库提交的固定密钥 `android/launcher.keystore` 签名（Termux 官方
+GitHub Release 同款思路）。此前用 debug 签名：CI runner 每次全新
+`~/.android/debug.keystore`，每次发版签名都不同，Android 拒绝覆盖安装，用户每次
+升级都要先卸载。固定密钥后任何环境（CI / 本地 / fork）构建的 APK 签名一致，可互相
+覆盖升级。密钥本身公开、无保密价值（引导器不含敏感数据），密码随之写在
+`build.gradle.kts` 里。证书指纹 SHA256:
+`17:02:A3:FE:4C:E0:83:76:E6:C8:84:30:45:7E:DC:69:DF:0B:2A:87:27:4E:68:9D:27:52:A0:9D:EF:C2:0E:C1`
+
+注意：从旧签名版本（≤ v0.43.1）升级到新签名版本，Android 仍要求先卸载一次（签名
+不同的历史包无法覆盖），这是一次性迁移成本；此后所有版本永久免卸载。
 
 ## CI
 
 `.github/workflows/android-build.yml`：tag `v*` 或手动 dispatch 时构建，产物为
 `LookatStudy-launcher.apk` + `lookatstudy-mobile.zip` + `install-termux.sh`，
-有 `release_tag` 时自动挂到对应 Release。
+有 `release_tag` 时自动挂到对应 Release。CI 以 `-PversionCode=<run_number>`
+注入单调递增的版本号（覆盖安装要求新版 ≥ 已装），`-PversionName` 跟主版本；
+本地构建无注入时回落基线 3 / 0.11.0。

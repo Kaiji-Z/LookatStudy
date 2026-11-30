@@ -457,7 +457,10 @@ export function defaultLlmConsolidate(llm: unknown): ConsolidateFn {
       `- 只输出 JSON,不要前后缀。如 {"global":"...","friction_pattern":"..."}`;
     const text = await generateTextWithTimeout(llm as never, prompt);
     try {
-      const parsed = JSON.parse(text.trim().replace(/^```json\s*|\s*```$/g, ""));
+      // 围栏剥离与仓内其余 LLM JSON 出口同款口径(大小写不敏感、语言标签可选)
+      const parsed = JSON.parse(
+        text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""),
+      );
       const out: ConsolidatedMemory = {};
       for (const k of ["global", "node", "friction_pattern"] as const) {
         if (typeof parsed[k] === "string" && parsed[k].trim()) out[k] = parsed[k].trim();

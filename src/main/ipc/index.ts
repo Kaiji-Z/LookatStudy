@@ -1181,7 +1181,9 @@ export function registerSettingsHandlers(deps: RuntimeDeps): void {
     "settings:set",
     async (_e, key: SettingKey, value: string) => {
       const db = getDb();
-      const isSecret = key.endsWith("api_key");
+      // 口径与上方 isSecretKey 一致(以 "_api_key" 结尾)——两处漂移会出现
+      // "DB 标记 secret 但 get 照读明文"的错位
+      const isSecret = key.endsWith("_api_key");
       db.insert(settingsTable)
         .values({ key, value, isSecret })
         .onConflictDoUpdate({
@@ -2177,6 +2179,5 @@ export function registerExamHandlers(): void {
 
 /**
  * 类型断言：确保我们的 IPC 通道实现覆盖 ApiExpose 全部方法。
- * 后续 M2/M4 实现 chat/import 时，这里会变成实际函数。
  */
 export type { ApiExpose };

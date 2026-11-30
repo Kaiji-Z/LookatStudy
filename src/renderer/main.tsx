@@ -19,7 +19,7 @@ window.addEventListener("unhandledrejection", (e) => {
  * 手机引导器打开的 URL 不带 token(令牌在 Termux 里打印),用户手输一次即存。
  * Electron 模式永远不渲染这个(App 直接起)。
  */
-function TokenGate({ rejected }: { rejected: boolean }) {
+function TokenGate({ rejected, onConnect }: { rejected: boolean; onConnect: (token: string) => void }) {
   const zh = navigator.language.startsWith("zh");
   const [value, setValue] = React.useState("");
   const onSubmit = (e: React.FormEvent) => {
@@ -29,7 +29,7 @@ function TokenGate({ rejected }: { rejected: boolean }) {
     if (!raw) return;
     const token = raw.includes("token=") ? new URL(raw).searchParams.get("token") ?? "" : raw;
     if (!token) return;
-    import("./lib/api-web.js").then(({ setWebToken }) => setWebToken(token));
+    onConnect(token);
   };
   return (
     <div className="min-h-[var(--app-height,100vh)] bg-[#0e2a12] flex items-center justify-center p-6">
@@ -77,14 +77,6 @@ function renderApp() {
   );
 }
 
-function renderGate(rejected: boolean) {
-  root.render(
-    <React.StrictMode>
-      <TokenGate rejected={rejected} />
-    </React.StrictMode>,
-  );
-}
-
 // 启动分叉:浏览器(serve)模式没有 preload 注入的 window.api —— 动态挂 web 传输
 // (WS + shared/api-channels 方法面)。Electron 模式 window.api 已在,此 import 不发生。
 async function boot(): Promise<void> {
@@ -92,6 +84,25 @@ async function boot(): Promise<void> {
   installAppHeight();
   if (!(window as { api?: unknown }).api) {
     const web = await import("./lib/api-web.js");
+    // 令牌门提交后续接 boot 剩余步骤(存 token → 装 api → 渲染 App)——
+    // 旧版 setWebToken 存完即止,界面停在令牌门,用户必须手动刷新才能进。
+    // installWebApi 不主动拨号(懒连接,App 首个调用才连):token 输错时 App 短暂
+    // 闪现,由 4001 的 TOKEN_REJECTED_EVENT 切回令牌门——与"已存 token 失效后
+    // 刷新"路径同款行为,不另造错误 UI。
+    const connectWithToken = (token: string): void => {
+      web.setWebToken(token);
+      void web
+        .installWebApi()
+        .then(() => renderApp())
+        .catch((e) => console.error("[boot] web api 安装失败:", e));
+    };
+    const renderGate = (rejected: boolean) => {
+      root.render(
+        <React.StrictMode>
+          <TokenGate rejected={rejected} onConnect={connectWithToken} />
+        </React.StrictMode>,
+      );
+    };
     // 令牌门:没 token 先别连(连了也是 4001),让用户输入;
     // 连上之后 token 失效(轮换/手清)→ 事件切回令牌门重输。
     window.addEventListener(web.TOKEN_REJECTED_EVENT, () => renderGate(true));

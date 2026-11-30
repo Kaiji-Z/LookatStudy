@@ -291,6 +291,25 @@ try {
     ok("T6 手机端收尾源级守卫(TLS/安全上下文文案/桌宠 web 门)");
   } catch (e) { fail("T6 手机端收尾源级守卫", e); }
 
+  try {
+    // T7(2026-11-14 手机实测 bug):令牌门提交必须续接 boot(存 token → 装 api → 渲染 App)。
+    // 旧版 setWebToken 存完即止,界面停在令牌门,用户必须手动刷新才能进。
+    const mainSrc = readFileSync(new URL("../src/renderer/main.tsx", import.meta.url), "utf8");
+    assert.ok(
+      mainSrc.includes("onConnect={connectWithToken}") && mainSrc.includes("onConnect(token)"),
+      "T7: 令牌门提交走 onConnect 回调(组件内不再自行 setWebToken 后断头)",
+    );
+    assert.ok(
+      /connectWithToken[\s\S]*?setWebToken[\s\S]*?installWebApi[\s\S]*?renderApp/.test(mainSrc),
+      "T7: connectWithToken 续接链完整(setWebToken → installWebApi → renderApp)",
+    );
+    assert.ok(
+      mainSrc.includes("TOKEN_REJECTED_EVENT") && mainSrc.includes("renderGate(true)"),
+      "T7: 4001 事件仍切回令牌门(token 失效/输错重输)",
+    );
+    ok("T7 令牌门提交续接守卫(提交即进入,免刷新)");
+  } catch (e) { fail("T7 令牌门提交续接守卫", e); }
+
   child.kill();
   await waitForExit(child);
   if (process.env.KEEP_SERVE_WORK) console.error("[debug] work dir kept:", work);

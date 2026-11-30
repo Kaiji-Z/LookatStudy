@@ -305,6 +305,10 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("lookatstudy-jump-to-chat-note", { detail: noteId }));
           } else if (attempts > 0) {
             setTimeout(() => tryJump(attempts - 1), 150);
+          } else if (anchor.msgId) {
+            // 兜底:无持久画线的旧笔记(legacy/无 offset)→ 滚动到消息 + ring 高亮
+            // (ChatStream 的 lookatstudy-highlight-message 监听消费)
+            window.dispatchEvent(new CustomEvent("lookatstudy-highlight-message", { detail: { msgId: anchor.msgId } }));
           }
         };
         setTimeout(() => tryJump(10), 120);

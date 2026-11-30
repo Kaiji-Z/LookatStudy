@@ -42,11 +42,7 @@ import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion.js";
 // 课程搜索面板按需加载(入口包瘦身):仅点开搜索时才拉 chunk
 const CourseSearchPanel = lazy(() => import("./CourseSearchPanel.js").then((m) => ({ default: m.CourseSearchPanel })));
 
-export type MapView = "map" | "import";
-
 interface MapRailProps {
-  view: MapView;
-  onViewChange: (v: MapView) => void;
   courseTitle: string | null;
   courseId: string | null;
   courses: Course[];
@@ -59,7 +55,6 @@ interface MapRailProps {
   dueCount: number;
   dueNodeIds: Set<string>;
   overallMastery: number;
-  streak: number;
   /** 有任意 thread 在流式(含后台;地图顶部提示条) */
   streaming: boolean;
   /** v0.23 异步会话:流式中的节点 id(含后台;对应球上转圈指示) */

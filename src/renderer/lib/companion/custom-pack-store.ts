@@ -63,13 +63,6 @@ export async function refreshActivePack(): Promise<void> {
   }
 }
 
-/** 切换激活包(多 bot 卡片"使用"按钮):切指针 + 重拉 + 广播。 */
-export async function activatePack(id: string): Promise<void> {
-  await window.api?.companionPackActivate?.({ id });
-  await refreshActivePack();
-  window.dispatchEvent(new Event("companion-config-changed"));
-}
-
 // 模块自启:forms 链首次 import 即拉(启动时设置项读取走 IPC,异步到达后 emit 重渲染)
 void refreshActivePack();
 // 包激活/删除都会广播 companion-config-changed(CompanionBotWizard 与 ui-test 探针同款)——

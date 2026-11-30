@@ -6,7 +6,8 @@
  * 对选择减少动效的用户走另一套静态降级路径(双轨)。
  *
  * 实现:useSyncExternalStore 订阅 matchMedia change,偏好变化时组件自动重渲染。
- * 比 skyCanvas.ts 里的一次性 matchMedia().matches 读取更强(那个不响应变化)。
+ * skyCanvas.ts 是一次性 matchMedia().matches 读取(不响应变化)——画布终态场景够用,
+ * 组件态一律走本 hook。
  */
 import { useSyncExternalStore } from "react";
 
@@ -30,9 +31,4 @@ function getServerSnapshot(): boolean {
 /** 返回当前是否"减少动效";偏好变化时触发组件重渲染。 */
 export function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-}
-
-/** 非组件上下文用的一次性读取(如 skyCanvas 闭包内,无法用 hook)。 */
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia(QUERY).matches;
 }

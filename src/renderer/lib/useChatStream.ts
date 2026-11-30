@@ -44,17 +44,6 @@ function deserializeParts(partsJson: string | null): ChatMessagePart[] | null {
   }
 }
 
-/** 把旧式纯文本历史消息转成 v2 parts 格式。 */
-export function textHistoryToV2(
-  history: { role: "user" | "assistant"; content: string }[],
-): ChatMessageV2[] {
-  return history.map((m) => ({
-    id: nextMsgId(),
-    role: m.role,
-    parts: [{ type: "text", text: m.content }],
-  }));
-}
-
 interface UseChatStreamResult {
   messages: ChatMessageV2[];
   /** 当前 thread 是否有回合在跑(后台 thread 的流式不算在这里) */

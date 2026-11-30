@@ -912,9 +912,6 @@ html.light .cm-group-head { fill-opacity: 0.22; }
 html.light .md-shiki pre.shiki span {
   color: var(--shiki-light) !important;
 }
-/* CodeWalkthrough 行内 token:面板固定深底(neutral-950)不随主题翻转,
- * token 色由 highlightLines 单主题直出,这里只保空行高度一致 */
-.md-walk-line:empty::after { content: " "; }
 
 /* Chat message entrance */
 @keyframes msg-enter {
@@ -1002,41 +999,12 @@ html.light .md-shiki pre.shiki span {
   z-index: 1;
 }
 
-/* 顶部悬浮卷轴头部:absolute 浮在内容之上(z-30,高于天气 canvas z-20)。
-   球可以滚到 header 后面,header 作为纯悬浮 UI 不占文档流、不遮挡球体。
-   pointer-events:none(容器)但按钮 + 标题 pointer-events:auto(可点 + 可 hover)。
-   底色:半透明黑 + 模糊,保文字在任意天空背景下可读。 */
-.map-header {
-  z-index: 30;
-  background: linear-gradient(to bottom,
-    rgb(var(--surface-rail-rgb) / 0.66) 0%,
-    rgb(var(--surface-rail-rgb) / 0.5) 40%,
-    rgb(var(--surface-rail-rgb) / 0.28) 65%,
-    rgb(var(--surface-rail-rgb) / 0.12) 82%,
-    rgb(var(--surface-rail-rgb) / 0.04) 92%,
-    transparent 100%);
-}
-/* 毛玻璃用 ::before 单独画,套渐变 mask 让 blur 本身从上到下渐弱消失。
-   关键:backdrop-filter 对整个元素矩形统一 blur,边缘硬切;
-   用 mask 渐变才能让 blur 跟背景色一起平滑过渡,无硬边。 */
-.map-header::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  /* mask:顶部全显,到进度条下方边缘处淡出(75% 开始过渡,100% 全透)*/
-  -webkit-mask: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
-  mask: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
-}
-
 /* 课程标题 + 节点名的 hover 全文显示已改用全局 GlobalTooltip(data-tooltip 属性),
    不再用 CSS hover 浮层(避免 stacking context 冲突)。旧 CSS 已删除。 */
 
 /* v0.6 顶栏(Header)分栏语汇:透明融入 + 毛玻璃渐隐。
-   Header 浮在中右栏之上,无下边线;背景透明 + backdrop-blur + 底部 mask 渐隐,
-   与左栏 map-header 同一语言(全应用"悬浮卷轴头部"统一)。
+   Header 浮在中右栏之上,无下边线;背景透明 + backdrop-blur + 底部 mask 渐隐
+   (全应用"悬浮卷轴头部"统一语汇;旧左栏 map-header 版本已随实现删除)。
    内容从透明处开始,Header 不"压"在内容上而是"融"进去。 */
 .app-header {
   position: relative;
@@ -1085,13 +1053,6 @@ html.light .md-shiki pre.shiki span {
 @keyframes path-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
-}
-
-/* Progress ring */
-.progress-ring-circle {
-  transition: stroke-dashoffset 0.5s var(--ease-out-expo);
-  transform: rotate(-90deg);
-  transform-origin: 50% 50%;
 }
 
 /* Custom scrollbar — rounded style */
@@ -1233,10 +1194,8 @@ html.light ::-webkit-scrollbar-thumb:hover {
 .cp-zzz path:nth-child(3) { animation-delay: 1.6s; }
 @keyframes cp-z { 0% { opacity: 0; transform: translate(2px, 2px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(-3px, -6px); } }
 
-/* 口型弹性 + 问候气泡 */
+/* 口型弹性 */
 .cp-mouth { transition: transform 0.06s linear; }
-.cp-bubble { animation: cp-bubble-in 0.18s cubic-bezier(0.3, 1.4, 0.5, 1) 1; }
-@keyframes cp-bubble-in { from { opacity: 0; transform: translateY(4px) scale(0.9); } to { opacity: 1; transform: none; } }
 
 /* ---- v2 动效升级 ---- */
 /* 打字姿势(Bongo Cat 式待击):双臂对称向外微抬,随时拍下;逐键按压由 WAAPI additive 叠加 */
@@ -1469,9 +1428,6 @@ html.light ::-webkit-scrollbar-thumb:hover {
   from { opacity: 0.45; stroke-width: 2.5; }
   to { opacity: 1; stroke-width: 3.6; }
 }
-
-/* v10 肩甲(R-06 式宽肩,全形态共享) */
-.cp-shoulders { pointer-events: none; }
 
 .cp-beacon-l { color: #ff4b4b; animation: cp-beacon 2.6s ease-in-out infinite; }
 .cp-beacon-r { color: #58cc02; animation: cp-beacon 2.6s ease-in-out 1.3s infinite; }

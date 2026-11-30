@@ -14,7 +14,7 @@ import type {
   ChatAttachmentInput,
 } from "@shared/types";
 import { estimateTokens } from "@shared/token-estimate";
-import { MapRail, type MapView } from "./components/MapRail.js";
+import { MapRail } from "./components/MapRail.js";
 import { GlobalTooltip } from "./components/GlobalTooltip.js";
 import { NotebookPanel, type NotebookTab } from "./components/NotebookPanel.js";
 import { BootGuidePanel } from "./components/BootGuidePanel.js";
@@ -30,7 +30,7 @@ import { useFontSize } from "./lib/useFontSize.js";
 import { ChatStream, extractArtifacts } from "./components/ChatStream.js";
 import { ChatComposer } from "./components/ChatComposer.js";
 import { CompanionCreature } from "./components/companion/CompanionCreature.js";
-// ReviewPanel component no longer used — SelfRatingCard is imported by NotebookPanel directly
+// ReviewPanel component no longer used — App imports SelfRatingCard (same file) lazily below
 import { useChatStream } from "./lib/useChatStream.js";
 import { buildQuizHookLabel, buildQuizHookMessage } from "./lib/quiz-hook.js";
 import { useThreads } from "./lib/useThreads.js";
@@ -109,8 +109,7 @@ export default function App() {
   const [souls, setSouls] = useState<Soul[]>([]);
   const [activeSoul, setActiveSoul] = useState<string | null>(null);
 
-  // 视图 + 仪表盘
-  const [view, setView] = useState<MapView>("map");
+  // 仪表盘
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   // M3: overdue 的 nodeId 集合(供 MapRail 在路径上标记复习节点)
   const [dueNodeIds, setDueNodeIds] = useState<Set<string>>(new Set());
@@ -540,12 +539,10 @@ export default function App() {
           thread.setActiveId(list[nextIdx]!.id);
         }
       }
-      // 数字键切换视图(非输入框焦点)。instanceof Element 守卫:合成事件/无焦点时
+      // 快捷键(非输入框焦点)。instanceof Element 守卫:合成事件/无焦点时
       // target 可能是 window/document(无 .matches),裸调会抛 TypeError(测试装置
       // dispatchEvent 实测踩到,33 时代就存在只是日志没转发)。
       if (!(e.target instanceof Element) || !e.target.matches("input, textarea, select")) {
-        if (e.key === "1") setView("map");
-        if (e.key === "2") setView("import");
         if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
           setShowSettings(true);
@@ -1048,11 +1045,6 @@ export default function App() {
     }
   }, [artifacts, canvas, selectedNodeId, toast, t]);
 
-  // 视图切换时清除强制 tab
-  useEffect(() => {
-    if (view !== "map") setForceArtifactTab(null);
-  }, [view]);
-
   // 复习抽屉(v0.3:复习作为 overlay,不占右栏标签)
   const [showReviewDrawer, setShowReviewDrawer] = useState(false);
   // v0.39 复习会话:点复习 = 开/续该课的 kind=review 会话线程,AI 以复习导师姿态主持。
@@ -1149,8 +1141,6 @@ export default function App() {
         <MapRail
           fullWidth={tier === 3}
           width={tier === 3 ? null : solvedPaneW.rail}
-          view={view}
-          onViewChange={setView}
           nextCueNodeId={nextCueNodeId}
           courseTitle={currentCourse?.title ?? null}
           courseId={selectedCourseId}
@@ -1162,7 +1152,6 @@ export default function App() {
           dueCount={dueInCourseCount}
           dueNodeIds={dueInCourseIds}
           overallMastery={dashboard?.overallMastery ?? 0}
-          streak={streak?.currentStreak ?? 0}
           streaming={chat.streamingThreadIds.length > 0}
           streamingNodeIds={chat.streamingNodeIds}
           onJumpNode={(id) => {

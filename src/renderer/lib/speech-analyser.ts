@@ -49,11 +49,6 @@ export function getSpeechAnalyser(ctx: AudioContext): AnalyserNode {
   return a;
 }
 
-/** 兜底口型驱动用:当前活动播放自带的 AnalyserNode(无播放时 null)。 */
-export function getActiveSpeechAnalyser(): AnalyserNode | null {
-  return activePlayback?.analyser ?? null;
-}
-
 /** 源节点安全接出:优先走分析器,任何异常退回直连(朗读可用性 > 口型)。 */
 export function connectSpeechSource(ctx: AudioContext, src: AudioBufferSourceNode): void {
   try {

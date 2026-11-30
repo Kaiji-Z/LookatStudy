@@ -18,7 +18,6 @@
     "dev:vite": "vite",
     "dev:electron:wait": "wait-on http://localhost:5173/ && wait-on file:dist-electron/main/index.js && cross-env NODE_ENV=development electron .",
     "build": "vite build",
-    "build:electron": "vite build",
     "start": "vite build && electron .",
     "dist": "vite build && electron-builder",
     "self-test": "vite build && electron . --self-test",

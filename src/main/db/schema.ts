@@ -1,5 +1,5 @@
 /**
- * SQLite Schema —— 7 张核心表。
+ * SQLite Schema —— 20 张表（真源 schema.sql 的 drizzle 投影,列名集合平价由 verify-db 守）。
  *
  * 设计原则：
  * - 一切学习数据纯本地（无云同步）

@@ -25,12 +25,11 @@ const schemaSql = readFileSync(join(ROOT, "src/main/db/schema.sql"), "utf8");
 db.run(schemaSql);
 console.log("✓ schema.sql 建表成功");
 
-// 1b. 验证 v2 新增的表都建出来了
-const requiredTables = ["courses", "content_nodes", "exercises", "progress", "srs_items", "streaks", "chat_sessions", "settings", "souls", "proposals", "friction_log"];
-const actualTables = db.exec("SELECT name FROM sqlite_master WHERE type='table'")[0].values.map(r => r[0]);
-const missing = requiredTables.filter(t => !actualTables.includes(t));
-assert(missing.length === 0, `缺少表: ${missing.join(", ")}`);
-console.log(`✓ v2 表完整: ${requiredTables.length} 张业务表全部存在`);
+// 1b. 运行时冒烟:schema.sql 执行后真建出全部 20 张表
+//     (表/列名平价的静态守卫在 §6;旧版这里硬编码 11 张表名单,会随表数漂移而漏)
+const actualTables = db.exec("SELECT name FROM sqlite_master WHERE type='table'")[0].values.map(r => String(r[0])).filter(n => !n.startsWith("sqlite_"));
+assert(actualTables.length === 20, `应建 20 张表,实际 ${actualTables.length}: ${actualTables.join(", ")}`);
+console.log(`✓ 运行时表完整: ${actualTables.length} 张全部存在`);
 
 // 1c. 验证 courses 的 lab_type 列存在（v2 新增列）
 const courseCols = db.exec("PRAGMA table_info(courses)")[0].values.map(r => r[1]);

@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
  */
 export async function runSelfTest(): Promise<void> {
   const db = getDb();
-  const results: Array<{ name: string; ok: boolean; detail?: unknown; knownFail?: boolean; knownFailReason?: string }> = [];
+  const results: Array<{ name: string; ok: boolean; detail?: unknown }> = [];
 
   // 1. 种子课程存在（现在从内置 JSON 加载，不再依赖网络，应为确定性通过）
   const seedCourse = db
@@ -55,11 +55,8 @@ export async function runSelfTest(): Promise<void> {
     detail: streakRow,
   });
 
-  // allOk: 所有测试通过 OR 仅 knownFail 测试未通过（如种子课程网络拉取失败）
-  const realFails = results.filter((r) => !r.ok && !r.knownFail);
-  const knownFails = results.filter((r) => !r.ok && r.knownFail);
-  const allOk = realFails.length === 0;
-  const report = { overall: allOk, results, knownFailCount: knownFails.length, timestamp: new Date().toISOString() };
+  const allOk = results.every((r) => r.ok);
+  const report = { overall: allOk, results, timestamp: new Date().toISOString() };
   // 写到 cwd，让外部脚本读取
   writeFileSync(join(process.cwd(), ".self-test-result.json"), JSON.stringify(report, null, 2));
   // 也打到 stderr（某些环境可见）

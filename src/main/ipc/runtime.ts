@@ -29,8 +29,6 @@ export interface RuntimeDialog {
   pickContentFile(filters: { name: string; extensions: string[] }[]): Promise<{ fileName: string; bytes: Uint8Array } | null>;
   /** 多选内容文件(音频导入:多文件=多集播客)。空数组/null = 用户取消。 */
   pickContentFiles(filters: { name: string; extensions: string[] }[]): Promise<{ fileName: string; bytes: Uint8Array }[]>;
-  /** 多选内容文件(音频导入:多文件=多集播客)。空数组/null = 用户取消。 */
-  pickContentFiles(filters: { name: string; extensions: string[] }[]): Promise<{ fileName: string; bytes: Uint8Array }[]>;
 }
 
 export interface RuntimeDeps {

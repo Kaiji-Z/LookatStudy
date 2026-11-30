@@ -66,7 +66,7 @@ function loadSeedData(): SeedData {
 const SEED_DATA: SeedData = loadSeedData();
 // 种子版本号:bump 触发重建(删旧课程 + 重新灌入)。
 // 改这里的同时应重新跑 build-guide-seed.mjs 更新 JSON 内容。
-// v11:课程双语化(原文 zh-CN + 内置 en 翻译,🌐 切换器随之出现)。
+// (v11 双语化;v12-v14 演进见 CHANGELOG——注解不再逐版本挂 here,漂移即腐)
 const SEED_VERSION = 14;
 
 /**

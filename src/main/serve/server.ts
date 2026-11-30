@@ -214,12 +214,8 @@ export async function startServe(opts: ServeOptions): Promise<ServeInstance> {
     }
     clients.add(ws);
     ws.on("message", (data) => {
-      let frame: ReturnType<typeof parseClientFrame>;
-      try {
-        frame = parseClientFrame(data.toString());
-      } catch {
-        frame = null;
-      }
+      // parseClientFrame 是纯校验函数:非法帧返回 null,不抛异常
+      const frame = parseClientFrame(data.toString());
       if (!frame) {
         ws.send(JSON.stringify({ v: WS_PROTOCOL_VERSION, type: "res", id: "", ok: false, error: "bad frame" }));
         return;

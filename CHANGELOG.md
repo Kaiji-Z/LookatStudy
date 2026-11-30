@@ -16,19 +16,28 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-11-30
+
+### Fixed
+
+- **Android 引导器升级必卸载根治(2026-11-14)**:CI 每次全新生成 debug 签名 → 签名次次不同,Android 拒绝覆盖安装,用户每次升级都要卸载重装;改用随仓库提交的固定 `launcher.keystore`(口令明文属设计——公开密钥零保密,换来任何环境构建产物同签名、永久可覆盖升级;gitleaks 指纹豁免入 `.gitleaksignore`);`versionCode` 改 CI 注入 `run_number` 单调递增(旧值恒 3),`versionName` 跟主版本。老用户需一次性卸载迁移到固定签名版。
+- esbuild 幽灵依赖:`build-server.mjs`(静态 import)与 highlight-test(动态 import)此前靠 vite 传递依赖被提升到顶层才可用,删包重排 lockfile 后顶层消失即 CI 双红(Typecheck TS2307 + mobile-bundle ERR_MODULE_NOT_FOUND);显式声明 devDependency(0.25.12,与 vite 同源去重)。
+- web(serve)模式令牌门提交后停在门上:旧版 `setWebToken` 存完即止,用户手输 token 后必须手动刷新才能进;现提交续接 boot(存 token → 装 web api → 渲染 App),4001 被拒仍回令牌门(verify-serve T7 守)。
+- Windows 多选导入文件名错整条绝对路径:`pickContentFiles` 的路径分隔符正则漏了反斜杠(`/[/]/`,同文件另外两处均为 `/[\\/]/`),多选内容文件(音频多集等)的 fileName 变成 `D:\...\a.mp3` 全串;对齐为双分隔符。
+- 本地语音模型删除确认文案渲染出字面键 `settings.speech.confirm_del`(zh/en 字典均无此键,`translate()` 回退返回原样);补齐双语词条。
+- 无持久画线的旧聊天笔记点溯源跳转静默无效:App 只对有 mark 的笔记派发跳转,重试耗尽后放弃,而 ChatStream 的 `lookatstudy-highlight-message` 兜底监听(滚动到消息+ring 高亮)在等一个从不发生的派发;现重试耗尽后带 msgId 派发兜底事件,断线接回。
+- `settings:set` 的 isSecret 标记口径(`endsWith("api_key")`)与 `settings:get` 遮蔽口径(`endsWith("_api_key")`)漂移——以 `api_key` 结尾但无下划线前缀的键会被标 secret 却能被明文读回;两处统一为 `_api_key`。
+- 记忆固化 JSON 围栏剥离正则与仓内其余 9 处 LLM JSON 出口不同款(旧版大小写敏感、只认 `json` 标签);统一为 `(?:json)?` 可选标签 + 大小写不敏感。
+
+### Changed
+
+- 全仓审计清理(2026-11-29):① 死码移除——`ReviewPanel` 死组件(复习抽屉已由 App 内联实现,文件只留 SelfRatingCard)、`activatePack`/`textHistoryToV2`/`getActiveSpeechAnalyser`/`prefersReducedMotion` 四个零调用导出、5 块零引用死 CSS(`.md-walk-line`/`.map-header`×2/`.progress-ring-circle`/`.cp-bubble`/`.cp-shoulders`;`.env-*` 季节滤镜经动态类名核实为活,保留);② MapRail 三个有接口无消费的死 props(`view`/`onViewChange`/`streak`)连同 App 侧死状态链(裸数字键 1/2 切视图、视图 effect)移除;③ self-test/ui-test 的 `knownFail` 机制(全仓零 `knownFail: true`,种子早已离线化)删除;④ serve WS 帧解析的死 try/catch(`parseClientFrame` 纯返回 null 不抛)拉平;⑤ verify-db 旧 11 表硬编码名单改 20 表运行时冒烟断言(表/列平价静态守卫已在 §6);⑥ 冗余脚本 `build:electron`(与 `build` 逐字相同,全仓零引用)删除;⑦ 幽灵类型依赖 `unified`(math-plugins type-only import,此前靠 remark 传递依赖)显式进 devDependencies;⑧ 文档对齐——README.en 套件数 132→133/状态 v0.39.1→v0.43.1、README.md 状态 v0.43.0→v0.43.1、PRODUCT.md 色板 hex 对齐 index.css 真源(`#FA6E1D` 等)、schema.ts 头注释 7→20 表、termux-voice 工作流/构建脚本头注释的旧资产名改 `lookatstudy-termux-voice.tar.gz`(verify-termux-voice T1 同步收紧为只认真实资产名)、package.yml 头注释矩阵描述与实际矩阵对齐。(bus.ts 死监听/死 wrapper 清理因 G1 行为零 diff 冻结名单未随本批,见待办)
+
 ## [0.43.1] - 2026-11-11
 
 ### Changed
 
 - **主进程入口瘦身手术(2026-11-11)**:`src/main/index.ts` 5179 → 325 行——self-test/ui-test/shots/test-highlight 四套测试脚手架(~4850 行)迁至 `src/main/dev-harness/` 独立模块,生产入口只留窗口生命周期 + init + flag 分发;`PROJECT_ROOT` 改显式传参(rollup chunk 平铺布局下 `__dirname` 推导不可靠);三个 ui-test 套件守卫(verify-dsh-import/verify-pane-resize/verify-pane-tiers)与 verify-note-highlight 的源级锚点随迁新文件。
-
-### Fixed
-
-- 设置页「AI 模型/看图模型」弹窗的看图测试此前在 Electron 里静默退化为测主模型:preload 桥 `testLlmConnection` 漏转发 `{ vision: true }` 参数(serve/web 模式不受影响),现补齐。
-- `schema.ts`(drizzle)对 `schema.sql`(真源)的两处漂移:`canvas_items.pinned` NOT NULL 不一致、`content_node_translations` 缺 `UNIQUE(node_id, locale)` 约束;`verify-db` 新增表/列名平价守卫,此后此类漂移机器拦截。
-
-### Changed
-
 - 移除零消费者的旧流式事件 `chat:token`/`chat:toolCall`/`chat:proposal` 及其回调链(AgentEvents 旧三回调、18 处内部调用点、两处发射端):渲染层自 v0.2 起只消费 parts 协议,旧事件每轮流式白发 IPC;verify-stream-parts T8 改为退役守卫防回潮。
 - 重采样收口:`audio-file-decode` 的本地 `resampleTo16k` 副本(与 `@shared/resampleLinear` 逐行同算法)改为薄封装调用 shared 实现。
 - 中文 locale 判断统一走 `shared/locales.isZhLocale`(agent-engine/vision-bridge/asr-tiers/asr-service 共 6 处内联 `startsWith("zh")` 收口,顺带补齐大小写不敏感;subtitle-parse 清两处恒真短路冗余)。

@@ -40,7 +40,8 @@ console.log("T1 三端资产名一致");
   assert.ok(build.includes('"lookatstudy-termux-voice"'), "npm 包名(lookatstudy-termux-voice)");
   // IP4 后常量改为 GH_RELEASE 基址 + 资产名拼接(安装器/生成头部双处)
   assert.ok(installer.includes(`GH_ASSET="\${GH_RELEASE}/lookatstudy-mobile.zip"`) && installer.includes(`GH_VOICE="\${GH_RELEASE}/${ASSET}"`), "安装器下载 URL");
-  assert.ok(wf.includes("sherpa-onnx-node-android-arm64-*.tar.gz") || wf.includes(ASSET), "工作流挂载通配");
+  // 只认真实资产名(旧通配字面量是永真死半边,对资产名漂移零敏感)
+  assert.ok(wf.includes(ASSET), "工作流挂载资产名");
   ok("资产名统一为 " + ASSET);
 }
 

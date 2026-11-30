@@ -9,7 +9,8 @@
 #   macOS    arm64 dmg(原生,历史命名 LookatStudy-x.y.z-arm64.dmg)
 #   macOS    x64   dmg(交叉构建;sherpa/canvas 有 x64 预编译,pdf-inspector 无 → 回退 pdf-parse,架构内建)
 #   Linux    x64   AppImage + deb + rpm + tar.gz
-#   Linux    arm64 AppImage + deb(ubuntu-24.04-arm 原生 runner,三件原生依赖预编译全齐)
+#   Linux    arm64 AppImage + deb + rpm + tar.gz(x64 runner 交叉构建,fpm 只发 x86 预编译
+#                  打不了 arm host;三件原生依赖 linux-arm64 预编译 force 补装)
 #   Web            lookatstudy-web-vX.Y.Z.zip 自托管束(server.cjs + web/,零依赖 node 直跑)
 # 追不上的格子(Electron 无官方发行,非配置问题):freebsd / riscv64。
 name: Package

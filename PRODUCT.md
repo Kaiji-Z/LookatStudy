@@ -21,11 +21,11 @@ The line we hold: **game-like feedback serves learning motivation, not engagemen
 
 | Role | Color | Token | Used for | Never for |
 |------|-------|-------|----------|-----------|
-| **Progress** | `#58cc02` | `brand` | advancing / correct / primary action / current selection / "your turn" pulse | decoration, links, warnings |
-| **Interact** | `#1cb0f6` | `accent` | clickable text, secondary actions, links, in-progress state | progress, mastery, errors |
-| **Mastery** | `#ffc800` | `gold` | crowns, mastered nodes, achieved daily goal, stars filled | progress, interaction |
-| **Error** | `#ff4b4b` | `warning` | wrong answers, destructive actions, errors | progress, mastery, streak |
-| **Review** | `#ff7a1a` | `review` | overdue SRS items, streak flame, "due" badges (warm, non-error) | errors, progress |
+| **Progress** | `#58CC01` | `brand` | advancing / correct / primary action / current selection / "your turn" pulse | decoration, links, warnings |
+| **Interact** | `#1DB0F6` | `accent` | clickable text, secondary actions, links, in-progress state | progress, mastery, errors |
+| **Mastery** | `#FFC801` | `gold` | crowns, mastered nodes, achieved daily goal, stars filled | progress, interaction |
+| **Error** | `#FF4B4B` | `warning` | wrong answers, destructive actions, errors | progress, mastery, streak |
+| **Review** | `#FA6E1D` | `review` | overdue SRS items, streak flame, "due" badges (warm, non-error) | errors, progress |
 | **Exam** | `#a855f7` | `exam` | chapter-exam boss nodes (6th role) | normal lessons, progress |
 | **Neutral** | neutral-50 → 950 | `neutral` | surfaces, text, borders, disabled, locked | semantic emphasis |
 | **Surface tiers** | `--surface-rail/0/1/2/3` | `surface` | pane backgrounds by depth (see below) | semantic emphasis |

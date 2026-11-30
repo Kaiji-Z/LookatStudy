@@ -1,7 +1,7 @@
 /**
  * build-termux-voice —— Termux(bionic arm64)语音引擎包构建器(路 3)。
  *
- * 产物:sherpa-onnx-node-android-arm64-{version}.tar.gz(~8MB)
+ * 产物:lookatstudy-termux-voice.tar.gz(~8MB)
  *   sherpa-onnx.node           上游 C-API NAPI 绑定,NDK 交叉编译(无核心编译)
  *   libsherpa-onnx-c-api.so    k2-fsa 官方 android 预编译
  *   libonnxruntime.so          同上(21.7MB)

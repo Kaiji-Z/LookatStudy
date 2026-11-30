@@ -1,7 +1,7 @@
 name: Termux Voice
 
 # 路 3:CI 交叉编译 Termux(bionic arm64)语音引擎包,挂到 Release。
-# 产物 sherpa-onnx-node-android-arm64-*.tar.gz(~12MB):
+# 产物 lookatstudy-termux-voice.tar.gz(~12MB):
 #   上游 C-API NAPI 绑定(NDK 编译)+ k2-fsa 官方 android 预编译双 .so + npm JS 包装层。
 # 用户侧零编译:install-termux.sh 下载解压即用(构建细节见 scripts/build-termux-voice.mjs 头注)。
 

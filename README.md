@@ -11,11 +11,11 @@
 [![License MIT](https://img.shields.io/badge/license-MIT-58cc02.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Kaiji-Z/LookatStudy?color=1cb0f6&label=release)](https://github.com/Kaiji-Z/LookatStudy/releases)
 [![CI](https://github.com/Kaiji-Z/LookatStudy/actions/workflows/ci.yml/badge.svg)](https://github.com/Kaiji-Z/LookatStudy/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ffc800)](#快速开始)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-ffc800)](#快速开始)
 
 https://github.com/user-attachments/assets/d24c6bb7-f3b4-4123-89b7-3f44b4a9cc97
 
-[English](README.en.md) | **简体中文**
+[在线互动体验](https://kaiji-z.github.io/LookatStudy/) | [English](README.en.md) | **简体中文**
 
 </div>
 
@@ -93,7 +93,7 @@ AI 想改你的学习档案,唯一的途径是发一张提议卡,你点批准才
 
 ## 快速开始
 
-三个平台的安装包都在 [Releases](https://github.com/Kaiji-Z/LookatStudy/releases) 页。Windows 是 NSIS 安装器,macOS 是 arm64 的 dmg,Linux 有 AppImage 和 deb 两种。
+各平台安装包都在 [Releases](https://github.com/Kaiji-Z/LookatStudy/releases) 页。Windows 有 x64/arm64 安装版和便携 zip,macOS 有 Apple Silicon 和 Intel 双架构 dmg,Linux 提供 AppImage、deb、rpm 和 tar.gz 四种格式,另外还有零依赖的自托管 Web 包。下载前也可以先打开[在线互动体验页](https://kaiji-z.github.io/LookatStudy/)试玩物理技能地图。
 
 源码跑,任何平台,Node 22 以上。
 
@@ -135,7 +135,7 @@ dsh plugin add dsh-plugin-lookatstudy
 
 ## 目前做不到的事
 
-- macOS 的包没有签名,只出 Apple Silicon 架构。首次打开要右键选打开,Intel Mac 的包还没出。Windows 的 exe 同样没签名,第一次运行 SmartScreen 会拦一下。
+- macOS 和 Windows 的安装包目前没有商业代码签名。macOS 首次打开要右键选打开,Windows 第一次运行 SmartScreen 会拦一下。
 - PDF 的数学公式过不了纯文本层,这个局限一直都在。上面说的实验开关是绕开的路子,前提是配好视觉模型,并按页消耗它的额度。开关默认关,不开或者中途失败时,PDF 照旧按文本层导入。
 - 智能导入,判文件角色、设计课程结构那部分,要调 LLM。没有 key 时本地导入退回纯规则,能用,结构会糙一些。
 
@@ -145,7 +145,7 @@ Electron 44,React 19。数据库用 sql.js,就是把 SQLite 编译成 WASM,没�
 
 ## 状态
 
-v0.43.1。导入、跟导师学、复习、考试、朗读、伴学这条主干完整,复习已经换成和导师真对话,我自己每天在用。完整历史看 [CHANGELOG.md](CHANGELOG.md)(英文)。
+v0.43.2。导入、跟导师学、复习、考试、朗读、伴学这条主干完整,复习已经换成和导师真对话,我自己每天在用。完整历史看 [CHANGELOG.md](CHANGELOG.md)(英文)。
 
 ## 许可证
 

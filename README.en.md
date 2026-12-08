@@ -11,11 +11,11 @@ I star a lot of tutorials and finish almost none of them, so I built this for my
 [![License MIT](https://img.shields.io/badge/license-MIT-58cc02.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Kaiji-Z/LookatStudy?color=1cb0f6&label=release)](https://github.com/Kaiji-Z/LookatStudy/releases)
 [![CI](https://github.com/Kaiji-Z/LookatStudy/actions/workflows/ci.yml/badge.svg)](https://github.com/Kaiji-Z/LookatStudy/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ffc800)](#getting-started)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-ffc800)](#getting-started)
 
 https://github.com/user-attachments/assets/d24c6bb7-f3b4-4123-89b7-3f44b4a9cc97
 
-**English** | [简体中文](README.md)
+[Live Interactive Demo](https://kaiji-z.github.io/LookatStudy/) | **English** | [简体中文](README.md)
 
 </div>
 
@@ -93,7 +93,7 @@ The whole app is one SQLite file on your disk. No account, no cloud sync, and no
 
 ## Getting started
 
-Installers for all three platforms are on the [Releases](https://github.com/Kaiji-Z/LookatStudy/releases) page. Windows gets an NSIS installer, macOS an arm64 dmg, Linux an AppImage plus a deb.
+Installers for all platforms are on the [Releases](https://github.com/Kaiji-Z/LookatStudy/releases) page. Windows ships x64/arm64 installers and portable zips, macOS ships both Apple Silicon and Intel dmg builds, Linux ships AppImage, deb, rpm, and tar.gz, plus a self-hosted web bundle. You can also try the physics skill map in your browser first on the [live interactive demo](https://kaiji-z.github.io/LookatStudy/).
 
 From source, any platform, Node 22 or newer.
 
@@ -128,7 +128,7 @@ Plugin repo: [Kaiji-Z/dsh-plugin-lookatstudy](https://github.com/Kaiji-Z/dsh-plu
 
 ## What it can't do yet
 
-- The macOS build is unsigned and Apple Silicon only. First launch needs a right-click and Open, and there's no Intel package yet. The Windows exe is unsigned too, so SmartScreen will grumble the first time.
+- The macOS and Windows builds are unsigned. macOS needs a right-click and Open on first launch, and Windows SmartScreen will warn once.
 - PDF math formulas don't survive the text layer, and that limit stays. The experimental switch described above is the way around it, and it needs a vision model configured plus its quota, page by page. Off by default, and when it's off or fails, the PDF imports through the plain text layer as before.
 - The smart part of importing, classifying files and designing the course tree, calls the LLM. Without a key, local imports fall back to pure rules. It works, just blunter.
 
@@ -138,7 +138,7 @@ Electron 44, React 19. The database is sql.js, SQLite compiled to WASM, so there
 
 ## Status
 
-v0.43.1. The main loop, importing almost anything, learning with the tutor, reviewing, taking exams, reading aloud, is complete, and I use it daily. Full history in [CHANGELOG.md](CHANGELOG.md).
+v0.43.2. The main loop, importing almost anything, learning with the tutor, reviewing, taking exams, reading aloud, is complete, and I use it daily. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

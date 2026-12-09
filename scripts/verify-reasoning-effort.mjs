@@ -34,8 +34,8 @@ check("T1c openai 官方支持", supportsReasoningControl("openai", "openai-comp
 check("T1d deepseek 支持(V4 世代 thinking 参数,2026-09-12 进表)", supportsReasoningControl("deepseek", "openai-compatible") === true);
 check("T1e kimi 支持(k2.5+ 混合思考,2026-09-12 进表)", supportsReasoningControl("kimi", "openai-compatible") === true);
 check("T1h volcano 支持(豆包 Seed 同 GLM 方言)", supportsReasoningControl("volcano", "openai-compatible") === true);
-check("T1i stepfun 支持(enable_thinking 同 Qwen 方言)", supportsReasoningControl("stepfun", "openai-compatible") === true);
-check("T1j minimax 不支持(官方无思考开关)", supportsReasoningControl("minimax", "openai-compatible") === false);
+check("T1i stepfun 支持(reasoning_effort 新世代方言)", supportsReasoningControl("stepfun", "openai-compatible") === true);
+check("T1j minimax 支持(思考常开,reasoning_effort 调深度)", supportsReasoningControl("minimax", "openai-compatible") === true);
 check("T1k xai 裸 grok-4 不支持(传参报错,门控落 none)", supportsReasoningControl("xai", "openai-compatible", { model: "grok-4" }) === false);
 check("T1l xai grok-4.3 支持(门控进 grok-effort 家族)", supportsReasoningControl("xai", "openai-compatible", { model: "grok-4.3" }) === true);
 check("T1m custom deepseek 端点按 baseUrl 嗅探支持", supportsReasoningControl("custom-x", "openai-compatible", { baseUrl: "https://api.deepseek.com", model: "deepseek-v4.1-flash" }) === true);
@@ -46,7 +46,7 @@ check("T1g google 协议恒支持", supportsReasoningControl("anything", "google
 check("T2a 自动 → none", reasoningPlanFor("glm", "openai-compatible", "").kind === "none");
 check("T2b 自动 anthropic → none", reasoningPlanFor("x", "anthropic", "").kind === "none");
 check("T2c baidu fast → none(thinking_budget 形状特殊,未进表)", reasoningPlanFor("baidu", "openai-compatible", "fast").kind === "none");
-check("T2d minimax deep → none(官方无思考开关)", reasoningPlanFor("minimax", "openai-compatible", "deep").kind === "none");
+check("T2d minimax deep → bodyPatch(reasoning_effort 调深度)", reasoningPlanFor("minimax", "openai-compatible", "deep").kind === "bodyPatch");
 
 /* ---- T3 原生 providerOptions 协议 ---- */
 {
@@ -59,13 +59,15 @@ check("T2d minimax deep → none(官方无思考开关)", reasoningPlanFor("mini
 }
 {
   const p = reasoningPlanFor("any", "anthropic", "fast");
-  check("T3c anthropic fast → none(默认即不思考)", p.kind === "none");
+  check("T3c anthropic fast → effort low(思考自适应常开,effort 是唯一安全旋钮)",
+    p.kind === "providerOptions" && p.options.anthropic?.effort === "low");
 }
 {
   const p = reasoningPlanFor("any", "anthropic", "deep");
   check(
-    "T3d anthropic deep → thinking enabled + 预算 ≤ 4096(防预算>默认上限的 400)",
-    p.kind === "providerOptions" && p.options.anthropic?.thinking?.type === "enabled" && (p.options.anthropic?.thinking?.budgetTokens ?? 1e9) <= 4096,
+    "T3d anthropic deep → effort high(2026-12:手动 budget_tokens 已废弃,4.7+ 直接 400)",
+    p.kind === "providerOptions" && p.options.anthropic?.effort === "high"
+      && p.options.anthropic?.thinking === undefined,
   );
 }
 {
@@ -82,13 +84,25 @@ check("T2d minimax deep → none(官方无思考开关)", reasoningPlanFor("mini
   const p = reasoningPlanFor("glm", "openai-compatible", "fast");
   const body = { model: "glm-4.6", messages: [] };
   if (p.kind === "bodyPatch") p.patch(body);
-  check("T4a glm fast → thinking disabled", body.thinking?.type === "disabled");
+  check("T4a glm fast(4.6 混合思考)→ thinking disabled + effort low",
+    body.thinking?.type === "disabled" && body.reasoning_effort === "low");
+}
+{
+  // GLM-5.4/5.3/5.3-Flash 强制思考(docs.z.ai:"cannot be disabled")—— fast 只发 effort low
+  const p = reasoningPlanFor("glm", "openai-compatible", "fast");
+  const body = { model: "glm-5.3-flash" };
+  if (p.kind === "bodyPatch") p.patch(body);
+  check("T4a-2 glm fast(5.3 强制思考)→ 不发 thinking.disabled,只 effort low",
+    body.thinking === undefined && body.reasoning_effort === "low");
+  const body54 = { model: "glm-5.4" };
+  if (p.kind === "bodyPatch") p.patch(body54);
+  check("T4a-3 glm fast(5.4 强制思考)→ 同上", body54.thinking === undefined && body54.reasoning_effort === "low");
 }
 {
   const p = reasoningPlanFor("glm", "openai-compatible", "deep");
-  const body = {};
+  const body = { model: "glm-5.3" };
   if (p.kind === "bodyPatch") p.patch(body);
-  check("T4b glm deep → thinking enabled", body.thinking?.type === "enabled");
+  check("T4b glm deep → thinking enabled(5.3 也认 enabled)", body.thinking?.type === "enabled");
   check("T4c glm 是 bodyPatch 而非 options", p.kind === "bodyPatch");
 }
 {
@@ -125,19 +139,42 @@ check("T2d minimax deep → none(官方无思考开关)", reasoningPlanFor("mini
     JSON.stringify(bd.thinking) === '{"type":"enabled"}');
 }
 {
+  // K3 世代不支持 thinking 参数(官方:"移除 K2.x 的 thinking 配置"),改顶层 effort
   const p = reasoningPlanFor("kimi", "openai-compatible", "fast");
   const b = {}; p.kind === "bodyPatch" && p.patch(b);
-  check("T4b-b kimi fast → thinking disabled", (b.thinking || {}).type === "disabled");
+  check("T4b-b kimi fast → reasoning_effort low(不发 thinking)", b.reasoning_effort === "low" && b.thinking === undefined);
+  const pd = reasoningPlanFor("kimi", "openai-compatible", "deep");
+  const bd = {}; pd.kind === "bodyPatch" && pd.patch(bd);
+  check("T4b-b2 kimi deep → reasoning_effort max(K3 默认档,显式等值)", bd.reasoning_effort === "max" && bd.thinking === undefined);
 }
 {
   const p = reasoningPlanFor("volcano", "openai-compatible", "fast");
-  const b = {}; p.kind === "bodyPatch" && p.patch(b);
-  check("T4b-c volcano fast → thinking disabled + reasoning_effort low", (b.thinking || {}).type === "disabled" && b.reasoning_effort === "low");
+  const b = { model: "doubao-seed-2-1-pro-260915" }; p.kind === "bodyPatch" && p.patch(b);
+  check("T4b-c volcano fast(豆包)→ thinking disabled + reasoning_effort low", (b.thinking || {}).type === "disabled" && b.reasoning_effort === "low");
+  // 方舟托管的 glm-5-4/glm-5-3 官方标"始终启用思考,不再支持禁用思考"——不发 disabled
+  const bg = { model: "glm-5-4-261123" }; p.kind === "bodyPatch" && p.patch(bg);
+  check("T4b-c2 volcano fast(托管 GLM-5.4)→ 不发 disabled,只 effort low",
+    bg.thinking === undefined && bg.reasoning_effort === "low");
 }
 {
   const p = reasoningPlanFor("stepfun", "openai-compatible", "deep");
   const b = {}; p.kind === "bodyPatch" && p.patch(b);
-  check("T4b-d stepfun deep → enable_thinking true", b.enable_thinking === true);
+  check("T4b-d stepfun deep → reasoning_effort high(三型共同支持档)", b.reasoning_effort === "high" && b.enable_thinking === undefined);
+  const pf = reasoningPlanFor("stepfun", "openai-compatible", "fast");
+  const bf = {}; pf.kind === "bodyPatch" && pf.patch(bf);
+  check("T4b-d2 stepfun fast → reasoning_effort low", bf.reasoning_effort === "low");
+}
+{
+  const p = reasoningPlanFor("minimax", "openai-compatible", "fast");
+  const b = {}; p.kind === "bodyPatch" && p.patch(b);
+  check("T4b-g minimax fast → reasoning_effort low(M4/M3.1-Flash 强制思考,disabled 会 400)", b.reasoning_effort === "low" && b.thinking === undefined);
+  const pd = reasoningPlanFor("minimax", "openai-compatible", "deep");
+  const bd = {}; pd.kind === "bodyPatch" && pd.patch(bd);
+  check("T4b-g2 minimax deep → reasoning_effort max(默认档,显式等值)", bd.reasoning_effort === "max");
+}
+{
+  const p = reasoningPlanFor("custom-mm", "openai-compatible", "fast", { baseUrl: "https://api.minimax.cn/v1", model: "MiniMax-M4" });
+  check("T4b-g3 custom minimax 端点按 baseUrl 嗅探进家族", p.kind === "bodyPatch");
 }
 {
   const p = reasoningPlanFor("xai", "openai-compatible", "fast", { model: "grok-4.3" });

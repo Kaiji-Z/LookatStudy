@@ -43,7 +43,7 @@ const db = drizzle(sqljs, { schema });
 
 // 插入 LLM 设置:用 .env 的 Z.AI 端点(custom provider 方式)
 const zaiBaseUrl = process.env.Z_AI_BASE_URL || "https://api.z.ai/api/coding/paas/v4";
-const zaiModel = process.env.Z_AI_MODEL || "glm-4-flash";
+const zaiModel = process.env.Z_AI_MODEL || "glm-4.7-flash"; // glm-4-flash 已退役(2026-12 预设刷新),默认改现役免费档
 sqljs.run(
   `INSERT INTO custom_providers (id, label, protocol, base_url, api_key, default_model) VALUES ('custom-test', 'ZAI Test', 'openai-compatible', ?, ?, ?)`,
   [zaiBaseUrl, API_KEY, zaiModel],

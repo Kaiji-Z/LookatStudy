@@ -192,11 +192,16 @@ t("T3b 运行时 walker 真能读到快照(model-catalog.ts 多候选路径,tsx 
   assert.ok(Object.keys(snap.providers).length >= 8, "walker 应命中提交的快照(非空目录降级)");
   assert.ok(catalogEntryFor(snap, "glm", "glm-5.3"), "glm 作用域查找命中");
   assert.strictEqual(catalogEntryFor(snap, "glm", "no-such-model"), null, "未命中 → null");
-  assert.ok(catalogEntryGlobal(snap, "gpt-5.6-luna"), "全局精确查找命中(custom 回填用)");
-  // 合并口径联检:策展 glm-5.3 窗口 1310720 不被目录的 1000000 翻案
-  const curated = getProviderPreset("glm").models.find((m) => m.id === "glm-5.3");
-  const merged = mergeModelMeta({ preset: curated, catalog: catalogEntryFor(snap, "glm", "glm-5.3") });
-  assert.strictEqual(merged.contextWindow, 1310720, "策展窗口胜目录(models.dev zhipuai 记 1M)");
+  assert.ok(catalogEntryGlobal(snap, "gpt-6-luna"), "全局精确查找命中(custom 回填用)");
+  // 合并口径联检(真实目录数据):models.dev 把硅基流动 DeepSeek-V4.1-Flash 误标
+  // free(0/0),官方实价 ¥2/¥8(≈$0.3/$1.2)—— 策展价必须胜目录,防假 free 徽标
+  const curated = getProviderPreset("siliconcloud").models.find((m) => m.id === "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.ok(curated, "策展表应有硅基 DeepSeek-V4.1-Flash");
+  const catalogEntry = catalogEntryFor(snap, "siliconcloud", "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.ok(catalogEntry, "快照应有该模型");
+  const merged = mergeModelMeta({ preset: curated, catalog: catalogEntry });
+  assert.strictEqual(merged.pricing?.input, 0.3, "策展价胜目录(models.dev 误标 0/0 不翻案)");
+  assert.strictEqual(merged.free, null, "官方有价 → free=null(未知),绝不出 true 徽标");
 });
 
 /* ---------- T4 overlay 归一化与合并 ---------- */

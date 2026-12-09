@@ -108,19 +108,19 @@ const glmPreset = getProviderPreset("glm");
 assert.strictEqual(supportsVision(glmPreset, "glm-5.2"), false, "glm-5.2 无 vision capability → false");
 assert.strictEqual(supportsVision(glmPreset, "glm-4.7-flash"), false, "glm-4.7-flash 无 vision → false");
 assert.strictEqual(supportsVision(glmPreset, "some-unknown-model-xyz"), false, "未知模型保守默认 → false");
-assert.strictEqual(supportsVision(glmPreset, "glm-4-flash"), false, "glm-4-flash 无 vision → false");
+assert.strictEqual(supportsVision(glmPreset, "glm-5.3"), false, "glm-5.3 无 vision → false");
 console.log("  ✓ 无 vision capability 的模型正确返回 false");
 
 // T12: supportsVision 查 capabilities 含 vision → true
 console.log("T12 supportsVision 有 vision capability → true");
 const openaiPreset = getProviderPreset("openai");
 if (openaiPreset) {
-  const gpt4o = openaiPreset.models.find((m) => m.id === "gpt-5.6-luna");
+  const gpt4o = openaiPreset.models.find((m) => m.id === "gpt-6-luna");
   if (gpt4o?.capabilities?.includes("vision")) {
-    assert.strictEqual(supportsVision(openaiPreset, "gpt-5.6-luna"), true, "gpt-5.6-luna 有 vision → true");
-    console.log("  ✓ gpt-5.6-luna 有 vision → true");
+    assert.strictEqual(supportsVision(openaiPreset, "gpt-6-luna"), true, "gpt-6-luna 有 vision → true");
+    console.log("  ✓ gpt-6-luna 有 vision → true");
   } else {
-    console.log("  ⚠ gpt-5.6-luna 模型条目未标记 vision,跳过");
+    console.log("  ⚠ gpt-6-luna 模型条目未标记 vision,跳过");
   }
 } else {
   console.log("  ⚠ openai 预设不存在,跳过");

@@ -39,8 +39,8 @@ export interface ModelsDevRawModel {
 }
 
 /**
- * 预设 id → models.dev provider 键。键名以 2026-09 实测 api.json 为准
- * (222 家 provider;同家的 cn/global 分键,按预设 baseUrl 对号)。
+ * 预设 id → models.dev provider 键。键名以 2026-12 实测 api.json 为准
+ * (329 家 provider;同家的 cn/global 分键,按预设 baseUrl 对号)。
  */
 export const MODELS_DEV_PROVIDER_MAP: Record<string, string> = {
   glm: "zhipuai", // open.bigmodel.cn/api/paas/v4
@@ -58,7 +58,8 @@ export const MODELS_DEV_PROVIDER_MAP: Record<string, string> = {
   mistral: "mistral",
   xai: "xai",
   volcano: "volcengine", // ark.cn-beijing.volces.com/api/v3
-  minimax: "minimax-cn", // 近似对位(我方 api.minimax.chat 旧端点;仅按模型 id 精确命中才生效)
+  minimax: "minimax-cn", // 近似对位(该键 api 指向 minimax.cn 的 anthropic 兼容端点;目录按模型 id 精确命中才生效)
+  stepfun: "stepfun", // api.stepfun.com/v1(models.dev 2026-12 已收录)
   // 无映射(保留预设策展兜底):baidu、baichuan —— models.dev 未收录
 };
 

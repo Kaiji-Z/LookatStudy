@@ -16,6 +16,16 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+### Changed
+
+- **模型供应商全量刷新(2026-12-09)**:19 家预设逐家以一手源核证(官方模型列表/定价页;z.ai coding /models 真端点实测;models.dev 与 OpenRouter 只做交叉核对),价格口径统一(美元端点取官方美元标价;人民币端点官方价 ÷6.69 折算参考;分时/分档计价取覆盖时段更长的档位)。各家的关键变化:
+  - **下线/退役模型清除**:DeepSeek v4.1-flash→`deepseek-flash`(=V4.1-Flash-1017,旧名仍受理但已退役)、Kimi K2 系(12 月底全面下线)→K3 世代、豆包 Seed 2.0 Pro(官方标"即将下线")→Seed 2.1 全系、ERNIE 5.0→5.5 Flash/5.1、Mistral medium-3-5/large-2512(2027-04 退役)→Large 4/Small 4、Groq/Together 的 Llama 4(已从官方目录下架)→GPT-OSS/Qwen3.8/DeepSeek V4.1/K3.1 现役阵容、MiniMax M2.7(2026-11-18 下线)→M4/M3.1-Flash/M3 且**端点域名迁 api.minimax.chat→api.minimax.cn**。
+  - **新旗舰收录**:GLM-5.4、deepseek-v4-pro、Kimi K3.1 Pro(-highspeed)、Qwen4-Max、GPT-6 世代、Claude Fable 5.2/Opus 5.5、Gemini 4 系、Grok 4.7。
+  - **事实纠错**:GLM-5.3 上下文 1310720→官方 1M;阶跃预置失联(step-3.7-flash/3.5-flash id 已不在官方列表外的新世代)→step-5/3.7-flash/3.5-flash;OpenRouter 常驻精选按实时 /models(476 型)重选;硅基流动 DeepSeek-V4.1-Flash 官方 ¥2/¥8 但 models.dev 误标 free——策展价显式携带,verify T3b 以真实快照钉「策展价胜目录防假免费」。
+  - **思考强度方言表跟世代更新**(shared/reasoning-effort.ts):GLM-5.4/5.3/5.3-Flash 强制思考(docs.z.ai"cannot be disabled")→ fast 档只发 reasoning_effort=low,不再给强制思考模型发 thinking.disabled(400 风险);火山方舟托管的 glm-5-4/glm-5-3-flash 同款门控(官方模型表标"不再支持禁用思考");Kimi K3 不支持 thinking 参数→顶层 reasoning_effort low/max;阶跃 enable_thinking 布尔→reasoning_effort low/high;MiniMax 新进表(thinking.type=disabled 会 400,reasoning_effort 调深度);**Anthropic 修复**:手动 extended thinking(budget_tokens)已废弃且 Claude 4.7+ 直接 400——现役模型思考自适应常开,fast/deep 改走 output_config.effort low/high(SDK 原生透传)。
+  - models.dev 映射补 `stepfun`(该库 2026-12 新收录,329 家);目录快照重生成(17 家 723 型);verify-llm-presets/verify-model-catalog/verify-reasoning-effort 钉值同步 + 新增 GLM 强制思考门控/Kimi·阶跃·MiniMax effort/Anthropic effort 断言(变异验证闭环)。
+  - 已存 `active_model` 指向退役 id 的用户需在模型选择器重选(无自动回退,保持"所见即所选")。
+
 ## [0.43.2] - 2026-11-30
 
 ### Fixed

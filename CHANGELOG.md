@@ -16,6 +16,8 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-09
+
 ### Changed
 
 - **模型供应商全量刷新(2026-12-09)**:19 家预设逐家以一手源核证(官方模型列表/定价页;z.ai coding /models 真端点实测;models.dev 与 OpenRouter 只做交叉核对),价格口径统一(美元端点取官方美元标价;人民币端点官方价 ÷6.69 折算参考;分时/分档计价取覆盖时段更长的档位)。各家的关键变化:

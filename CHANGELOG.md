@@ -18,11 +18,11 @@ Entry conventions for contributors:
 
 ### Fixed
 
-- **UI 精修·批次 1 可访问性红线与缺陷**(2026-12-19,`feat/ui-polish`;新增 `scripts/verify-ui-polish.mjs` 源级守卫 22 条 + ui-test 真 GUI 断言 7 条,全部先在未修代码上证红——ui-test 在 HEAD 上跑:新 7 条全红、旧 82 条全绿,改后 89/89):
+- **UI 精修·批次 1 可访问性红线与缺陷**(2026-12-19,`feat/ui-polish`;新增 `scripts/verify-ui-polish.mjs` 源级守卫 23 条 + ui-test 真 GUI 断言 9 条,全部先在未修代码上证红——ui-test 在 HEAD 上跑:新 7 条全红、旧 82 条全绿,改后 89/89;另 2 条「减少动效 + 真朗读」及其对照只在本机 kokoro 就绪时产生,就绪时 92/92):
   - 会话标签页是真 `<button role="tab">` 了(此前是不可聚焦的 `div`,键盘用户只能靠 Ctrl+Tab):ARIA Tabs 漫游 tabindex——当前会话的标签是 Tab 序列里的停靠点,←/→(环绕)/Home/End 在标签间移动并自动激活,回车/空格选中;齿轮按钮与重命名输入框移到标签外侧(APG「带关闭钮的标签」同款 `role="presentation"` 包一层),interactive content 不再互嵌;重命名结束焦点回到标签;齿轮按钮的读屏标签带上会话名。
   - 全局焦点环不再给元素写死 `border-radius: 4px`:这条规则未分层,压过所有 Tailwind 圆角——键盘聚焦时圆角按钮瞬间变方角(ui-test 圆角探针实测 `9999px → 4px`)。
-  - JS 平滑滚动尊重系统「减少动效」:新增 `lib/scroll-motion.ts`,8 处裸 `behavior: "smooth"`(朗读跟句居中 ×2、笔记溯源跳转 ×2、地图定位、代码讲解行、设置分节定位、消息高亮)全部经它降级。Electron 44 实测 Chromium **不会**替 JS 滚动做这个降级——reduce 下仍播约 800ms 动画(60ms→8px、250ms→876px、1500ms→1129px),CSS 侧的全局 0.01ms 守卫管不到这里。
-  - 复习自评失败不再静默:`catch {}` → 卡内可见错误态(`role="alert"`)+「重试」按原档位重发;工具调用失败改友好摘要「{工具}没有成功」+ 原始错误折叠进可展开的 `<details>`(此前整段报错 JSON 裸铺在对话流里,一行几百字符)。
+  - JS 平滑滚动尊重系统「减少动效」:新增 `lib/scroll-motion.ts`,8 处裸 `behavior: "smooth"`(朗读跟句居中 ×2、笔记溯源跳转 ×2、地图定位、代码讲解行、设置分节定位、消息高亮)全部经它降级。Electron 44 实测 Chromium **不会**替 JS 滚动做这个降级——reduce 下仍播约 800ms 动画(60ms→8px、250ms→876px、1500ms→1129px),CSS 侧的全局 0.01ms 守卫管不到这里。ui-test 另用 kokoro 真朗读实测(模拟 reduce):跟句滚动 3 次全是单次 scroll 事件的瞬时跳变,高亮按正文顺序逐句推进、每句起于句首;同一趟里原生平滑滚动标定连发 23 个事件(证明探针看得见动画),不模拟的对照趟跟句滚动逐帧连发。
+  - 复习自评失败不再静默:`catch {}` → 卡内可见错误态(`role="alert"`)+「重试」按原档位重发;工具调用失败改友好摘要「{工具}没有成功」+ 原始错误折叠进可展开的 `<details>`(整枚药丸就是 `<details>`:图标 + 摘要 +「详情 ▾」整个首行都是 summary,点哪儿都能展开,原始错误串按列宽折行;此前整段报错 JSON 裸铺在对话流里,一行几百字符)。
   - 流式对话区 `role="log"` + `aria-live="polite"`(流式中 `aria-busy`,收尾后整条播报):读屏此前完全不播报导师回复。
   - 输入框补焦点指示:对话输入卡(`focus-within` 品牌色环)、命令面板搜索框、语音复查文本框——此前 `focus:outline-none` 且无替代,焦点只剩底色 5%→7% 的变化。
   - 暗色主题下 `--exam-locked-mix` 未定义(只在 `html.light` 有),锁定考试球的背景整条失效;补进 `:root`,并加守卫:暗色下生效的规则不得引用仅浅色主题定义的 CSS 变量。

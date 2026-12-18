@@ -22,7 +22,8 @@
  *   T11 颜色令牌 -rgb 与 oklch 源一致(:root / html.light / map-rail-scope 三个层逐对核对):
  *       Tailwind 工具类吃 -rgb,CSS 渐变吃 oklch 的 --x,两者必须是同一种颜色。口径 = 引擎实渲
  *       (Electron 44 canvas 逐个光栅化实测:越界 oklch 落在"原始换算值",不是降彩度映射值)
- *   T12 自注册与真 GUI 断言在场(verify:core 链含本套件;ui-test.ts 里 7 条 ui-polish 断言在场)
+ *   T12 自注册与真 GUI 断言在场(verify:core 链含本套件;ui-test.ts 里 9 条 ui-polish 断言在场,
+ *       其中「减少动效 + 真朗读」两条仅在本机 kokoro 就绪时产生)+ 朗读跟句探针的两个易错点
  *
  * 跑法: npx tsx scripts/verify-ui-polish.mjs (也被 verify:core 调用;tsx 是为了直测
  *       roving-tab / scroll-motion 两个纯函数模块)
@@ -445,9 +446,19 @@ const test = (name, fn) => {
     "collapsed raw detail",
     "chat stream is role=log with aria-live=polite",
     "jump-to-message scroll is instant",
+    "still highlights sentence by sentence in content order and follow-scroll is a single-step jump",
+    "control run without reduced-motion",
   ];
   test("T12 真 GUI 断言在场(ui-test:标签页键盘 / 焦点环几何 / 工具错误折叠 / 减少动效滚动)", () => {
     for (const m of MARKERS) assert.ok(ui.includes(m), `ui-test.ts: 缺断言「${m}」`);
+  });
+  // 朗读跟句探针的两个易错点(都是实测踩出来的,退化回去断言会假红/空转):
+  // ① CSS.highlights.get() 返回 Highlight 对象,必须取其首个 Range 的原文(直接 String() =
+  //    "[object Highlight]");② 讲解区朗读中的按钮 testid 是 node-content-speak-active
+  //    (对话流的 speech-stop-btn 是另一个实例的)。
+  test("T12 朗读跟句探针读 Highlight 的 Range 原文、按讲解区朗读态按钮判起播", () => {
+    assert.ok(ui.includes('h.values().next()'), "ui-test.ts: 探针没有取 Highlight 的 Range(会读成 [object Highlight])");
+    assert.ok(ui.includes('[data-testid="node-content-speak-active"]'), "ui-test.ts: 探针没有按 node-content-speak-active 判朗读态");
   });
 }
 

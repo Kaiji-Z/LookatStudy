@@ -1428,6 +1428,8 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     let toolErr: Bag = {};
     let ring: Bag = {};
     let motion: Bag = {};
+    let speechReduce: Bag | null = null;
+    let speechControl: Bag | null = null;
     let created: Bag = {};
     let dbg: Electron.Debugger | null = null;
     // 真实按键是 keydown → keypress → keyup:sendInputEvent 的 keyDown 不带字符事件时
@@ -1664,6 +1666,135 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
       }
       motion.control = await jumpScroll();
+      // 9) 验收标准 2 后半:减少动效下**真朗读**——高亮仍逐句推进、按正文顺序、每句起于句首,
+      //    跟句滚动是单步跳变而非滑行。需要本机 kokoro 就绪(ui-test 的 speech-models junction);
+      //    模型缺失的环境不产生这两条结果(与 speech 段 ready 分支同口径),打一行 stderr 说明。
+      //    探针口径:高亮读 CSS Highlight API 的首 Range 原文(CSS.highlights.get() 返回的是
+      //    Highlight 对象,直接 String() 只得到 "[object Highlight]"——首轮实测踩过);滚动行为
+      //    记原生 scroll 事件(瞬时跳变 = 一次事件;平滑动画 = 逐帧连发),比定时采样精确;
+      //    跟句滚动只在句子滚出视野时才发生,所以把讲解视口临时压到 150px(结束时还原),
+      //    第 2-3 句必然触发。每趟末尾在同一容器上标定一次原生平滑滚动(减少动效下 Chromium
+      //    照样播它,实测),证明事件日志看得见逐帧动画——「没有滑行」不是没采到。
+      //    跑两趟:模拟减少动效 → 单步;对照(不模拟)→ 跟句滚动仍逐帧连发。
+      const modelList = await jsTimeout(win.webContents, `window.api.getSpeechModelStatus()`);
+      const kokoroReady = (Array.isArray(modelList) ? modelList : []).some(
+        (m: { id?: string; state?: string } | null) => m?.id === "tts-kokoro" && m?.state === "ready",
+      );
+      const karaokeProbe = () => jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          var isWordChar = function(ch) {              // 句首判定:前一个字符不能还是「词字符」
+            if (!ch) return false;
+            var c = ch.charCodeAt(0);
+            return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+                   (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf);
+          };
+          var burstStats = function(ev) {              // 间隔 >200ms 算两段
+            var bursts = 0, maxBurst = 0, run = 0, prevT = null;
+            for (var k = 0; k < ev.length; k++) {
+              if (prevT !== null && ev[k][0] - prevT > 200) { bursts++; if (run > maxBurst) maxBurst = run; run = 0; }
+              run++; prevT = ev[k][0];
+            }
+            if (run > 0) { bursts++; if (run > maxBurst) maxBurst = run; }
+            return { bursts: bursts, maxBurst: maxBurst };
+          };
+          var out = {}, scroller = null, onScroll = null, prevMax = null;
+          try {
+            var idleBtn = null;
+            for (var w = 0; w < 20; w++) { idleBtn = document.querySelector('[data-testid="node-content-speak"]'); if (idleBtn) break; await sleep(250); }
+            var content = document.querySelector('[data-testid="node-content"]');
+            if (!idleBtn || !content) return { error: "no idle node-content-speak / node-content" };
+            scroller = content.closest(".overflow-y-auto");            // 与产品同源:prose.closest(".overflow-y-auto")
+            if (!scroller) return { error: "no scroller" };
+            var text = content.textContent || "";
+            var readRange = function() {
+              try {
+                var h = CSS.highlights && CSS.highlights.get("cp-reading");
+                if (h) { var it = h.values().next(); if (!it.done && it.value) return it.value; }
+              } catch (e) {}
+              var mk = content.querySelector(".cp-reading-mark");      // 无 Highlight API 的环境回退 span 包裹
+              return mk ? { toString: function() { return mk.textContent || ""; }, startContainer: mk.parentNode, startOffset: 0 } : null;
+            };
+            out.staleBefore = !!readRange();
+            prevMax = scroller.style.maxHeight;
+            scroller.style.maxHeight = "150px";
+            var events = [];
+            onScroll = function() { events.push([Math.round(performance.now()), Math.round(scroller.scrollTop)]); };
+            scroller.addEventListener("scroll", onScroll);
+            scroller.scrollTop = 0;
+            await sleep(150);
+            events.length = 0;
+            var t0 = performance.now();
+            idleBtn.click();
+            var seq = [], startOk = [], atMs = [], last = null, speakingEver = false, iters = 0, bursts = 0;
+            for (var i = 0; i < 240; i++) {            // 最长 60s(250ms × 240),采够了提前退
+              iters = i + 1;
+              await sleep(250);
+              var rg = readRange();
+              if (rg) {
+                var hl = String(rg);
+                if (hl !== last) {
+                  if (last && hl.indexOf(last) === 0 && seq.length) {
+                    seq[seq.length - 1] = hl.slice(0, 24);           // 同一句:已播前缀在变长,更新末项
+                  } else {
+                    var ok = true;                                    // 新句:是否起于句首
+                    try {
+                      var n = rg.startContainer;
+                      if (n && n.nodeType === 3 && rg.startOffset > 0) ok = !isWordChar(String(n.data).slice(rg.startOffset - 1, rg.startOffset));
+                    } catch (e2) { ok = null; }
+                    startOk.push(ok); seq.push(hl.slice(0, 24)); atMs.push(Math.round(performance.now() - t0));
+                  }
+                  last = hl;
+                }
+              }
+              bursts = burstStats(events).bursts;
+              var speaking = !!document.querySelector('[data-testid="node-content-speak-active"]');
+              if (speaking) speakingEver = true;
+              // 首句合成要几秒(kokoro 首次加载更久):进入朗读态之前不按「没在读」提前退
+              if (seq.length >= 4 && bursts >= 1) break;               // 采够了
+              if (!speakingEver && i > 80) break;                      // 20s 没起播
+              if (speakingEver && !speaking && i > 8) break;           // 读完了
+            }
+            var stopBtn = document.querySelector('[data-testid="node-content-speak-active"]');
+            if (stopBtn) stopBtn.click(); else { try { await window.api.ttsStop(); } catch (e3) {} }
+            await sleep(300);
+            out.clearedAfterStop = !readRange();
+            var st = burstStats(events);
+            out.followLog = events.slice(0, 10).map(function(e) { return (e[0] - Math.round(t0)) + ":" + e[1]; }).join(" ");
+            out.bursts = st.bursts; out.maxBurst = st.maxBurst; out.scrollEvents = events.length;
+            // 标定:同一容器上的原生平滑滚动(旧实现 scrollIntoView({behavior:"smooth"}) 同一款引擎动画)
+            events.length = 0;
+            var calibFrom = Math.round(scroller.scrollTop), calibMax = scroller.scrollHeight - scroller.clientHeight;
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+            await sleep(1500);
+            var cal = burstStats(events);
+            out.calibMaxBurst = cal.maxBurst; out.calibEvents = events.length; out.calibFrom = calibFrom;
+            out.calibTo = Math.round(scroller.scrollTop); out.calibMax = calibMax;
+            // 正文位置用最终(最长)前缀、从前一句位置向后找——天然单调;p<0 才是找不到
+            var pos = [];
+            for (var q = 0; q < seq.length; q++) pos.push(text.indexOf(seq[q], q ? pos[q - 1] : 0));
+            out.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            out.seq = seq; out.pos = pos; out.startOk = startOk; out.sentenceAtMs = atMs;
+            out.ordered = seq.length >= 3 && pos.every(function(p) { return p >= 0; }) && startOk.every(function(o) { return o === true; });
+            out.speakingEver = speakingEver; out.iters = iters; out.elapsedMs = Math.round(performance.now() - t0);
+            return out;
+          } catch (e) { out.error = String(e); return out; } finally {
+            if (scroller) {
+              if (onScroll) scroller.removeEventListener("scroll", onScroll);
+              if (prevMax !== null) scroller.style.maxHeight = prevMax;
+              scroller.scrollTop = 0;
+            }
+          }
+        })()
+      `, 90_000);
+      if (kokoroReady && dbg) {
+        await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        speechReduce = await karaokeProbe();
+        await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [] });
+        speechControl = await karaokeProbe();
+      } else {
+        console.error("[lookatstudy] ui-test speech-under-reduce skipped: kokoro not ready (or no debugger)");
+      }
     } catch (e) {
       facts.error = String(e);
     } finally {
@@ -1739,6 +1870,27 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         mc?.reduced === false && mc?.max > 200 && mc?.s0 < mc?.s250 && mc?.s250 < mc?.s1500 - 2,
       detail: motion,
     });
+    // 单步 = 每次跟句滚动只有 1 次 scroll 事件(阈值 2 留余量);标定 = 同一容器的原生平滑滚动
+    // 一次连发 ≥8 次事件——两者同趟测得,「没有滑行」才不是探针瞎。
+    if (speechReduce && !speechReduce.error) {
+      results.push({
+        name: "ui-polish: under prefers-reduced-motion, real read-aloud (kokoro) still highlights sentence by sentence in content order and follow-scroll is a single-step jump",
+        ok: speechReduce.reduced === true && speechReduce.seq?.length >= 3 && speechReduce.ordered === true &&
+          speechReduce.bursts >= 1 && speechReduce.maxBurst <= 2 && speechReduce.calibMaxBurst >= 8 &&
+          speechReduce.clearedAfterStop === true,
+        detail: speechReduce,
+      });
+    } else if (speechReduce?.error) {
+      console.error("[lookatstudy] ui-test speech-under-reduce error:", speechReduce.error);
+    }
+    if (speechControl && !speechControl.error && speechControl.reduced === false) {
+      results.push({
+        name: "ui-polish: control run without reduced-motion → the same read-aloud keeps sentence highlights ordered and its follow-scroll animates over several frames",
+        ok: speechControl.seq?.length >= 3 && speechControl.ordered === true &&
+          speechControl.bursts >= 1 && speechControl.maxBurst >= 2 && speechControl.calibMaxBurst >= 8,
+        detail: speechControl,
+      });
+    }
   }
 
   // T-MATH (v0.19 数学渲染): 把当前课时的正文临时换成含 $..$/$$..$$ 的片段,

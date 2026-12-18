@@ -20,7 +20,7 @@
 :root {
   /* —— brand 绿(进度/正确/主操作)—— */
   --brand: #58CC01;  /* oklch(0.748 0.229 137.6) */
-  --brand-rgb: 88 204 2;                   /* 同色 sRGB 通道,供 Tailwind /opacity */
+  --brand-rgb: 88 204 1;                   /* 同色 sRGB 通道,供 Tailwind /opacity */
   --brand-dark: #46A302;  /* oklch(0.633 0.193 137.5) */
   --brand-dark-rgb: 70 163 2;
   --brand-light: #7ED957;  /* oklch(0.801 0.188 137.5) */
@@ -30,21 +30,21 @@
 
   /* —— accent 蓝(交互/进行中/链接)—— */
   --accent: #1DB0F6;  /* oklch(0.718 0.151 237.1) */
-  --accent-rgb: 28 176 246;
+  --accent-rgb: 29 176 246;
   --accent-dark: #098CDC;  /* oklch(0.619 0.155 245.4) */
-  --accent-dark-rgb: 10 140 220;
+  --accent-dark-rgb: 9 140 220;
   --accent-light: #65C6FF;  /* oklch(0.79 0.13 237) */
-  --accent-light-rgb: 94 212 255;
+  --accent-light-rgb: 93 198 255;
   --accent-glow: #1DB0F64C;  /* oklch(0.718 0.151 237.1 / 0.3) */
   --accent-ring: #1DB0F626;  /* oklch(0.718 0.151 237.1 / 0.15) */
 
   /* —— gold 黄(mastery/皇冠/达成)—— */
   --gold: #FFC801;  /* oklch(0.857 0.175 88.5) */
-  --gold-rgb: 255 200 0;
+  --gold-rgb: 255 200 1;
   --gold-dark: #D59800;  /* oklch(0.72 0.16 80) */
-  --gold-dark-rgb: 217 158 0;
+  --gold-dark-rgb: 216 151 0;
   --gold-light: #FFE294;  /* oklch(0.92 0.16 90) */
-  --gold-light-rgb: 255 230 128;
+  --gold-light-rgb: 255 223 83;
   --gold-glow: #FFC80173;  /* oklch(0.857 0.175 88.5 / 0.45) */
   --gold-ring: #FFC80133;  /* oklch(0.857 0.175 88.5 / 0.2) */
 
@@ -52,9 +52,9 @@
   --warning: #FF4B4B;  /* oklch(0.671 0.217 25.2) */
   --warning-rgb: 255 75 75;
   --warning-dark: #D01C29;  /* oklch(0.55 0.21 25) */
-  --warning-dark-rgb: 230 43 43;
+  --warning-dark-rgb: 208 28 41;
   --warning-light: #FF7E77;  /* oklch(0.74 0.18 25) */
-  --warning-light-rgb: 255 117 117;
+  --warning-light-rgb: 255 117 111;
   --warning-glow: #FF4B4B4C;  /* oklch(0.671 0.217 25.2 / 0.3) */
   --warning-ring: #FF4B4B26;  /* oklch(0.671 0.217 25.2 / 0.15) */
   --warning-tint: #FF4B4B1A;  /* oklch(0.671 0.217 25.2 / 0.1) */
@@ -64,7 +64,7 @@
   /* PRODUCT.md 原 warning #ff4b4b→#ff7a00 渐变,这里拆为两色:warning=红(错误),
      review=橙(连击/复习提醒,非错误)。避免 streak 连击被误读为错误。 */
   --review: #FA6E1D;  /* oklch(0.7 0.19 45) */
-  --review-rgb: 255 122 26;
+  --review-rgb: 250 110 29;
   --review-glow: #FA6E1D26;  /* oklch(0.7 0.19 45 / 0.15) */
   --review-tint: #FA6E1D1A;  /* oklch(0.7 0.19 45 / 0.1) */
 
@@ -76,6 +76,11 @@
   --exam-light: #C084FC;  /* oklch(0.722 0.177 305.5) */
   --exam-light-rgb: 192 132 252;
   --exam-locked: #524569;  /* oklch(0.42 0.06 300) */
+  --exam-locked-rgb: 82 69 105;
+  /* 锁定考试球径向渐变的中间调(暗色):中心 exam-locked L0.42 → 本色 L0.32 → 边 surface-1 L0.18,
+     与课时锁定球「中心亮、向外变暗」的石头质感同构。此前只在 html.light 定义——暗色(锚定主题)
+     下 .exam-bubble-locked 整条 background 因悬空变量失效(verify-ui-polish T3 守)。 */
+  --exam-locked-mix: #372C4B;  /* oklch(0.32 0.055 300) */
   --exam-glow: #A855F759;  /* oklch(0.627 0.233 303.9 / 0.35) */
   --exam-ring: #A855F726;  /* oklch(0.627 0.233 303.9 / 0.15) */
 
@@ -98,11 +103,11 @@
   --surface-3: #2A2B2E;  /* oklch(0.29 0.005 270) */
   --surface-3-rgb: 42 43 46;
   --ink: #F1F2F4;  /* oklch(0.96 0.003 270) */
-  --ink-rgb: 245 245 250;
+  --ink-rgb: 241 242 244;
   --ink-strong: #FAFAFA;  /* oklch(0.985 0 0) */
   --ink-strong-rgb: 250 250 250;
   --ink-muted: #9D9EA2;  /* oklch(0.7 0.005 270) */
-  --ink-muted-rgb: 166 166 176;
+  --ink-muted-rgb: 157 158 162;
   --ink-faint: #88898C;  /* oklch(0.63 0.005 270) 暗面对比 2.9→3.95:1,内容文本用 ink-muted */
   --ink-faint-rgb: 136 137 140;
   --border: #252629;  /* oklch(0.27 0.005 270) */
@@ -160,6 +165,7 @@
     --exam-dark: oklch(0.496 0.237 301.9);
     --exam-light: oklch(0.722 0.177 305.5);
     --exam-locked: oklch(0.42 0.06 300);
+    --exam-locked-mix: oklch(0.32 0.055 300);
     --exam-glow: oklch(0.627 0.233 303.9 / 0.35);
     --exam-ring: oklch(0.627 0.233 303.9 / 0.15);
     --surface-rail: oklch(0.14 0.005 270);
@@ -178,11 +184,12 @@
 
 /* —— 全局焦点环(a11y WCAG 2.4.7):键盘聚焦时所有交互元素显示 brand ring。
      限定 button/a/role=button/tabindex,不碰 input/textarea(它们用 focus:border 表焦点)。
-     outline 不挤布局;reduced-motion 下被全局 guard 自动同步为瞬时。 —— */
+     outline 不挤布局;reduced-motion 下被全局 guard 自动同步为瞬时。
+     2026-12:不再写 border-radius——本规则未分层,会压过所有 Tailwind/组件圆角,
+     键盘聚焦时圆角按钮瞬间变方角;outline 本就跟随元素自身圆角(Chromium 94+/Firefox 88+)。 —— */
 :where(button, a, [role="button"], [tabindex="0"]):focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /* ============================================================
@@ -344,9 +351,9 @@ html.light .map-rail-scope {
   --surface-0: #0C0D0F;    --surface-0-rgb: 12 13 15;
   --surface-1: #111114;    --surface-1-rgb: 17 17 20;
   --surface-2: #1A1A1D;    --surface-2-rgb: 26 26 29;
-  --ink: #F1F2F4;            --ink-rgb: 245 245 250;
+  --ink: #F1F2F4;            --ink-rgb: 241 242 244;
   --ink-strong: #FAFAFA;          --ink-strong-rgb: 250 250 250;
-  --ink-muted: #9D9EA2;       --ink-muted-rgb: 166 166 176;
+  --ink-muted: #9D9EA2;       --ink-muted-rgb: 157 158 162;
   --ink-faint: #88898C;      --ink-faint-rgb: 136 137 140;
   --border: #252629;  /* oklch(0.27 0.005 270) */
   --border-faint: #1A1A1D;  /* oklch(0.22 0.005 270) */

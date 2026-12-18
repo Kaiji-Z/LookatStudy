@@ -286,7 +286,10 @@ console.log("✓ v0.28 T11b 显示句组跨度:句号/换行/emoji/闭合符边�
   const chat = src("src/renderer/components/ChatStream.tsx");
   assert.ok(/export function centerReadingRangeInView\(range: Range, scroller: HTMLElement \| null\)/.test(lib), "T12: 行盒居中助手存在");
   assert.ok(lib.includes("range.getClientRects()"), "T12: 取句子首行 rect(非整段元素盒)");
-  assert.ok(/scroller\.scrollTo\(\{ top: Math\.max\(0, target\), behavior: "smooth" \}\)/.test(lib), "T12: scrollTo 自算居中(不依赖浏览器对超大盒的钳制)");
+  // 2026-12(ui-polish 批次 1):滚动经 lib/scroll-motion(系统「减少动效」时瞬时)。这里守的
+  // 是"自算 top + scrollTo",不是 behavior 字面量——Electron 44 实测 Chromium 不会替 JS
+  // 平滑滚动降级,reduce 下照样播 ~800ms 动画。
+  assert.ok(/scrollToMotion\(scroller, Math\.max\(0, target\)\)/.test(lib), "T12: scrollTo 自算居中(不依赖浏览器对超大盒的钳制)");
   assert.ok(/line\.top >= sr\.top \+ 48 && line\.bottom <= sr\.bottom - 48/.test(lib), "T12: 视野内不动(48px 缓冲带)");
   for (const [name, f] of [["讲解区", nb], ["对话流", chat]]) {
     assert.ok(f.includes("centerReadingRangeInView(rg,"), `T12: ${name} karaoke 走行盒居中`);

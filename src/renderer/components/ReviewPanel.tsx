@@ -23,13 +23,18 @@ export function SelfRatingCard({
 }) {
   /** v12 庆祝召唤锚:自评卡根元素 */
   const rateRef = useRef<HTMLDivElement | null>(null);
+  /** 最近一次尝试的档位:失败后「重试」原样重发,不用学习者再选一遍 */
+  const lastQualityRef = useRef<ReviewQuality>(4);
   const t = useLang();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const rate = async (quality: ReviewQuality) => {
     if (busy || done) return;
+    lastQualityRef.current = quality;
     setBusy(true);
+    setFailed(false);
     try {
       await api.recordReview(nodeId, quality);
       setDone(true);
@@ -42,7 +47,9 @@ export function SelfRatingCard({
           : undefined,
       });
     } catch {
-      /* 忽略 */
+      // 不静默(ui-polish 批次 1):旧版是空 catch——自评没记上,界面零反馈,
+      // 学习者以为已经保存。失败要可见、可重试。
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -90,6 +97,24 @@ export function SelfRatingCard({
           <span className="text-caption opacity-70">{t("review.selfrate.mastered.hint")}</span>
         </button>
       </div>
+      {failed && (
+        <div
+          role="alert"
+          className="mt-2 flex items-center justify-center gap-2 text-caption text-warning"
+          data-testid="self-rating-error"
+        >
+          <span>{t("review.selfrate.failed")}</span>
+          <button
+            type="button"
+            onClick={() => void rate(lastQualityRef.current)}
+            disabled={busy}
+            className="font-bold underline underline-offset-2 hover:text-ink-strong transition-colors"
+            data-testid="self-rating-retry"
+          >
+            {t("error.retry")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

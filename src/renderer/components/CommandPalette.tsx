@@ -95,7 +95,7 @@ export function CommandPalette({
             }}
             onKeyDown={handleKeyDown}
             placeholder={t("command.placeholder")}
-            className="flex-1 bg-transparent text-body text-ink-strong placeholder:text-ink-faint focus:outline-none"
+            className="flex-1 bg-transparent text-body text-ink-strong placeholder:text-ink-faint rounded-md focus:outline-none focus:ring-2 focus:ring-brand/30"
             data-testid="command-input"
           />
           <kbd className="text-caption text-ink-faint px-1.5 py-0.5 rounded border border-[var(--border-faint)]">
@@ -130,7 +130,7 @@ export function CommandPalette({
                         className={`w-full flex items-center gap-3 px-4 py-2 text-left transition-colors ${
                           idx === selected
                             ? "bg-brand/10 text-brand"
-                            : "text-ink-muted hover:bg-surface-1 hover:bg-surface-3/50"
+                            : "text-ink-muted hover:bg-surface-3/50"
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />

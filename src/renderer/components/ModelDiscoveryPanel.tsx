@@ -189,7 +189,7 @@ export function ModelDiscoveryPanel({
                   type="button"
                   onClick={() => void removeModel(m.id)}
                   disabled={applying}
-                  aria-label={`${t("settings.models.manual_add")} ✕ ${m.id}`}
+                  aria-label={`${t("action.delete")} ${m.id}`}
                   data-tooltip={t("action.delete")}
                   data-testid={`discovery-remove-${m.id}`}
                   className="w-5 h-5 rounded-full hover:bg-ink/10 flex items-center justify-center text-ink-muted hover:text-warning"

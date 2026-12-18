@@ -26,6 +26,7 @@ import { applyPersistentMarksByText, applyPersistentMarksHighlight, supportsHigh
 import { normalizeMathNotation } from "../lib/math-normalize.js";
 import { playedSentencePrefix } from "@shared/speech-text";
 import { selectionPopoverPosition } from "../lib/selection-popover.js";
+import { scrollIntoViewMotion } from "../lib/scroll-motion.js";
 import { useLang } from "../lib/i18n.js";
 import { useSpeech } from "../lib/useSpeech.js";
 import { useToast } from "./Toast.js";
@@ -173,7 +174,7 @@ export function ChatStream({ messages, streaming, onApplyProposal, onRejectPropo
       if (!detail?.msgId) return;
       const el = document.querySelector(`[data-msg-id="${detail.msgId}"]`) as HTMLElement | null;
       if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollIntoViewMotion(el);
       el.classList.add("ring-2", "ring-accent", "rounded-lg");
       setTimeout(() => el.classList.remove("ring-2", "ring-accent", "rounded-lg"), 2500);
     };
@@ -411,6 +412,9 @@ export function ChatStream({ messages, streaming, onApplyProposal, onRejectPropo
         ref={scrollRef}
         onScroll={handleScroll}
         className={`h-full overflow-y-auto px-3 py-4 space-y-2 relative ${cardMode ? "" : "px-5 py-6 space-y-6"}`}
+        role="log"
+        aria-live="polite"
+        aria-busy={streaming}
         data-testid="chat-stream"
       >
         {messages.length === 0 && (
@@ -1070,9 +1074,12 @@ function ToolCallBlock({
 
   // 通用 tool 块
   const label = toolLabel(toolName, t);
+  const failed = state === "output-error";
   return (
     <div
-      className="inline-flex items-center gap-1.5 text-label px-2.5 py-1 rounded-md bg-surface-1/60 border border-[var(--border-faint)]"
+      className={`inline-flex items-center gap-1.5 text-label px-2.5 py-1 rounded-md bg-surface-1/60 border border-[var(--border-faint)]${
+        failed ? " flex-wrap max-w-full" : ""
+      }`}
       data-testid="part-tool"
       data-tool={toolName}
       data-state={state}
@@ -1082,10 +1089,23 @@ function ToolCallBlock({
           <span className="typing-dot w-1.5 h-1.5 bg-brand rounded-full inline-block" />
           <span className="text-ink-muted">{label}…</span>
         </>
-      ) : state === "output-error" ? (
+      ) : failed ? (
         <>
           <XCircle className="w-3.5 h-3.5 text-warning shrink-0" />
-          <span className="text-warning">{label}: {error}</span>
+          {/* 失败给人话,原始错误串(可能是整段 JSON/堆栈)折叠进 details:此前裸渲染,
+              一行几百字符的报错直接铺在对话流里 */}
+          <span className="text-warning">{t("chat.tool.failed", { label })}</span>
+          {error && (
+            <details className="group/err min-w-0 max-w-full" data-testid="tool-error-detail">
+              <summary className="cursor-pointer list-none select-none inline-flex items-center gap-1 text-ink-muted hover:text-ink-strong underline decoration-dotted underline-offset-2">
+                <ChevronDown className="w-3 h-3 -rotate-90 group-open/err:rotate-0 transition-transform" aria-hidden="true" />
+                {t("chat.tool.detail")}
+              </summary>
+              <pre className="mt-1 w-full max-w-full overflow-x-auto whitespace-pre-wrap break-all text-caption font-mono text-ink-muted bg-ink/[0.04] rounded px-2 py-1.5">
+                {error}
+              </pre>
+            </details>
+          )}
         </>
       ) : (
         <>

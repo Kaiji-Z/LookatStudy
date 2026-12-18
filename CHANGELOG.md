@@ -16,6 +16,21 @@ Entry conventions for contributors:
 
 ## [Unreleased]
 
+### Fixed
+
+- **UI 精修·批次 1 可访问性红线与缺陷**(2026-12-19,`feat/ui-polish`;新增 `scripts/verify-ui-polish.mjs` 源级守卫 22 条 + ui-test 真 GUI 断言 7 条,全部先在未修代码上证红——ui-test 在 HEAD 上跑:新 7 条全红、旧 82 条全绿,改后 89/89):
+  - 会话标签页是真 `<button role="tab">` 了(此前是不可聚焦的 `div`,键盘用户只能靠 Ctrl+Tab):ARIA Tabs 漫游 tabindex——当前会话的标签是 Tab 序列里的停靠点,←/→(环绕)/Home/End 在标签间移动并自动激活,回车/空格选中;齿轮按钮与重命名输入框移到标签外侧(APG「带关闭钮的标签」同款 `role="presentation"` 包一层),interactive content 不再互嵌;重命名结束焦点回到标签;齿轮按钮的读屏标签带上会话名。
+  - 全局焦点环不再给元素写死 `border-radius: 4px`:这条规则未分层,压过所有 Tailwind 圆角——键盘聚焦时圆角按钮瞬间变方角(ui-test 圆角探针实测 `9999px → 4px`)。
+  - JS 平滑滚动尊重系统「减少动效」:新增 `lib/scroll-motion.ts`,8 处裸 `behavior: "smooth"`(朗读跟句居中 ×2、笔记溯源跳转 ×2、地图定位、代码讲解行、设置分节定位、消息高亮)全部经它降级。Electron 44 实测 Chromium **不会**替 JS 滚动做这个降级——reduce 下仍播约 800ms 动画(60ms→8px、250ms→876px、1500ms→1129px),CSS 侧的全局 0.01ms 守卫管不到这里。
+  - 复习自评失败不再静默:`catch {}` → 卡内可见错误态(`role="alert"`)+「重试」按原档位重发;工具调用失败改友好摘要「{工具}没有成功」+ 原始错误折叠进可展开的 `<details>`(此前整段报错 JSON 裸铺在对话流里,一行几百字符)。
+  - 流式对话区 `role="log"` + `aria-live="polite"`(流式中 `aria-busy`,收尾后整条播报):读屏此前完全不播报导师回复。
+  - 输入框补焦点指示:对话输入卡(`focus-within` 品牌色环)、命令面板搜索框、语音复查文本框——此前 `focus:outline-none` 且无替代,焦点只剩底色 5%→7% 的变化。
+  - 暗色主题下 `--exam-locked-mix` 未定义(只在 `html.light` 有),锁定考试球的背景整条失效;补进 `:root`,并加守卫:暗色下生效的规则不得引用仅浅色主题定义的 CSS 变量。
+  - 颜色令牌 `-rgb` 通道对齐引擎实渲:以 Electron 44 canvas 逐个光栅化 64 对令牌为地面真值——暗色层 12 对 + 左栏锁定层 2 对的 `-rgb` 是按 hex 回退值手填的,与 oklch 源的实际渲染不一致(同一个 token 在 Tailwind 工具类与 CSS 渐变里是两种颜色)。口径 = oklch 源的原始换算值(越界通道钳制;Chromium 对越界 oklch 不做降彩度映射)。`verify-ui-polish` T11 带换算函数自检,锚点即实渲值。
+  - 字形不再充当图标(字体字形各平台长得不一样,读屏还会逐个播字符名):关闭钮 `✕` → lucide `X`(设置抽屉 / 复习抽屉 / 模型管理);地图考试星 `★` → lucide `Star`,整行给一句「考试 n/3 星」标签。
+  - 重复 className 清理:同一变体写两个 `bg-*` 时前者是死类(Mermaid 图卡缩放钮 ×3、设置药丸、命令面板、会话菜单 ×2);删零引用 i18n 键 `settings.saved`(带 ✅ 的那条;在用的是 `settings.saved_text`)。
+  - 既有守卫 `verify-speech-split` T12 同步:它守的是 `scrollTo` 自算居中(不依赖浏览器对超高元素的钳制),正则从含 `behavior: "smooth"` 字面量改到 `scrollToMotion(scroller, Math.max(0, target))`,意图不变。
+
 ## [0.44.0] - 2026-12-09
 
 ### Changed

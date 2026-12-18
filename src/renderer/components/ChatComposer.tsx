@@ -489,7 +489,7 @@ export function ChatComposer({
           录音/转录/复查浮层(VoicePanel)锚在卡片上方弹出。 */}
       <div
         className={`composer-card relative rounded-2xl transition-colors px-3 pt-2 pb-1.5 ${
-          dragActive ? "bg-accent/10 ring-1 ring-accent" : "bg-ink/[0.05] focus-within:bg-ink/[0.07]"
+          dragActive ? "bg-accent/10 ring-1 ring-accent" : "bg-ink/[0.05] focus-within:bg-ink/[0.07] focus-within:ring-2 focus-within:ring-brand/50"
         }`}
         onDragEnter={onDragEnter}
         onDragOver={(e) => {

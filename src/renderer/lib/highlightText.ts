@@ -16,6 +16,7 @@
  * 这是不依赖 DOM 结构的方案,只要 markdown 源不变,文本就稳定。
  */
 import { displayGroupSpanAround } from "@shared/speech-text";
+import { scrollIntoViewMotion, scrollToMotion } from "./scroll-motion.js";
 
 export interface TextModel {
   text: string;
@@ -341,7 +342,7 @@ export function hasNoteMark(noteId: string): boolean {
 let noteFlashTimer: ReturnType<typeof setTimeout> | null = null;
 /** 溯源跳转高亮:滚到线首行 + 临时 flash Highlight 1.5s(零 DOM)。 */
 export function flashNoteRange(range: Range): void {
-  range.startContainer.parentElement?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  scrollIntoViewMotion(range.startContainer.parentElement);
   const cssLike = CSS as unknown as { highlights?: Map<string, unknown> };
   try {
     cssLike.highlights?.set(USER_NOTE_FLASH_HIGHLIGHT_NAME, new Highlight(range));
@@ -755,7 +756,7 @@ export function getReadingSentenceRange(): Range | null {
  * 渲染成单个 3000px+ 高的 `<p>`——`scrollIntoView(block:center)` 对超高元素
  * 只能顶到段首,之后高亮逐句下行、视野钉死在段顶("高亮在走、屏幕不跟")。
  * 修法:取 Range 的**首行 client rect**(句子自己的行盒,不是所在段落的巨盒),
- * 出视野 48px 缓冲带时把该行平滑居中(scroller.scrollTo 自算偏移,不依赖
+ * 出视野 48px 缓冲带时把该行平滑居中(系统「减少动效」时瞬时;走 scroll-motion;scroller.scrollTo 自算偏移,不依赖
  * 浏览器对超大盒的钳制行为;scroller 缺席时退回整段 scrollIntoView 兜底)。
  */
 export function centerReadingRangeInView(range: Range, scroller: HTMLElement | null): void {
@@ -766,16 +767,13 @@ export function centerReadingRangeInView(range: Range, scroller: HTMLElement | n
       : (range.startContainer.parentElement ?? (range.startContainer as HTMLElement))?.getBoundingClientRect();
   if (!line || line.height <= 0) return;
   if (!scroller) {
-    (range.startContainer.parentElement ?? (range.startContainer as HTMLElement))?.scrollIntoView?.({
-      behavior: "smooth",
-      block: "center",
-    });
+    scrollIntoViewMotion(range.startContainer.parentElement ?? (range.startContainer as HTMLElement));
     return;
   }
   const sr = scroller.getBoundingClientRect();
   if (line.top >= sr.top + 48 && line.bottom <= sr.bottom - 48) return; // 视野内不动(避免逐句连续跳)
   const target = scroller.scrollTop + (line.top + line.height / 2) - (sr.top + sr.height / 2);
-  scroller.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+  scrollToMotion(scroller, Math.max(0, target));
 }
 
 /**
@@ -843,7 +841,7 @@ export function getLastNoteMarkAnchor(): NoteMarkAnchor | null {
 
 /** 闪烁某个持久画线 mark(溯源跳转时用):加粗下划线 + 淡黄背景高亮,1.5s 后恢复。 */
 export function flashMark(mark: HTMLElement): void {
-  mark.scrollIntoView({ behavior: "smooth", block: "center" });
+  scrollIntoViewMotion(mark);
   mark.style.transition = "background 0.3s, border-bottom-color 0.3s, border-bottom-width 0.3s";
   mark.style.background = "rgba(250, 204, 21, 0.35)";
   mark.style.borderBottom = "4px solid rgb(34, 197, 94)";

@@ -58,6 +58,7 @@ import {
 } from "./lib/pane-resize.js";
 import { PaneResizeHandle } from "./components/PaneResizeHandle.js";
 import { useFocusTrap } from "./lib/useFocusTrap.js";
+import { scrollIntoViewMotion } from "./lib/scroll-motion.js";
 import { CelebrationLayer } from "./components/CelebrationLayer.js";
 import { celebrate } from "./lib/celebration.js";
 import { companionNodePoint, companionReviewing, companionSetStreaming, companionWhistle } from "./lib/companion/bus.ts";
@@ -1804,7 +1805,7 @@ function SettingsDrawer({ onClose, focusSection, onOpenModelManager }: { onClose
     if (!focusSection) return;
     const el = () => document.getElementById(`settings-section-${focusSection}`);
     const timers = [250, 700].map((ms) => window.setTimeout(() => {
-      el()?.scrollIntoView({ behavior: "smooth", block: "start" });
+      scrollIntoViewMotion(el(), "start");
     }, ms));
     return () => timers.forEach(clearTimeout);
   }, [focusSection]);
@@ -1826,7 +1827,7 @@ function SettingsDrawer({ onClose, focusSection, onOpenModelManager }: { onClose
             aria-label={t("action.close")}
             className="text-ink-muted hover:text-ink-strong w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-3"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto">
@@ -1946,7 +1947,7 @@ function ReviewDrawer({
             aria-label={t("action.close")}
             className="text-ink-muted hover:text-ink-strong w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-3"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 

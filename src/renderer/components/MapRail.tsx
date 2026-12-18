@@ -8,7 +8,7 @@
 import type { ContentNode, Progress, Course } from "@shared/types";
 import { UNLOCK_MASTERY_THRESHOLD } from "@shared/types";
 import { useState, useEffect, useRef, type CSSProperties, Suspense, lazy } from "react";
-import { Map as MapIcon, FileText, BookOpen, Target, Plus, FolderDown, Link as LinkIcon, Trash2, Check, Globe, Wrench, Search, Package, Mic, Loader2, ChevronDown } from "lucide-react";
+import { Map as MapIcon, FileText, BookOpen, Target, Plus, FolderDown, Link as LinkIcon, Trash2, Check, Globe, Wrench, Search, Package, Mic, Loader2, ChevronDown, Star } from "lucide-react";
 import { ConfirmCard } from "./ConfirmCard.js";
 import { companionBallTap, companionImportDone, companionImporting, companionRailRegister, companionRailUnregister, companionRailWorld, companionWhistle } from "../lib/companion/bus.ts";
 import {
@@ -38,6 +38,7 @@ import { api, isDesktopApp } from "../lib/api.js";
 import { useLang } from "../lib/i18n.js";
 import { celebrate } from "../lib/celebration.js";
 import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion.js";
+import { scrollIntoViewMotion } from "../lib/scroll-motion.js";
 
 // 课程搜索面板按需加载(入口包瘦身):仅点开搜索时才拉 chunk
 const CourseSearchPanel = lazy(() => import("./CourseSearchPanel.js").then((m) => ({ default: m.CourseSearchPanel })));
@@ -139,7 +140,7 @@ export function MapRail(props: MapRailProps & { fullWidth?: boolean; width?: num
     const cRect = container.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
     if (eRect.top < cRect.top + 60 || eRect.bottom > cRect.bottom - 60) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollIntoViewMotion(el);
     }
   }, [props.selectedNodeId]);
 
@@ -1617,16 +1618,22 @@ function MapNode({
         )}
       </button>
 
-      {/* 星星(仅考试节点:显示考试得分 1-3 星)。普通课节点不再显示星星。 */}
+      {/* 星星(仅考试节点:显示考试得分 1-3 星)。普通课节点不再显示星星。
+          ui-polish 批次 1:★ 字形 → lucide Star(字体字形各平台长得不一样;读屏此前逐个
+          播"黑星/白星"),整行给一句可读标签。 */}
       {isExam && (
-        <div className="flex gap-0.5 mt-1" data-testid={`map-stars-${lesson.id.slice(0, 8)}`}>
+        <div
+          className="flex gap-0.5 mt-1"
+          role="img"
+          aria-label={t("map.exam.stars", { n: examStars })}
+          data-testid={`map-stars-${lesson.id.slice(0, 8)}`}
+        >
           {[0, 1, 2].map((s) => (
-            <span
+            <Star
               key={s}
-              className={`text-caption ${s < examStars ? "text-gold" : "text-white/25"}`}
-            >
-              ★
-            </span>
+              aria-hidden="true"
+              className={`w-3 h-3 fill-current ${s < examStars ? "text-gold" : "text-white/25"}`}
+            />
           ))}
         </div>
       )}

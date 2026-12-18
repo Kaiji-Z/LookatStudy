@@ -122,7 +122,7 @@ export function VoicePanel({
             autoFocus
             rows={4}
             data-testid="voice-result-text"
-            className="w-full bg-ink/[0.05] text-body text-ink-strong rounded-xl px-3 py-2 resize-none focus:outline-none focus:bg-ink/[0.08]"
+            className="w-full bg-ink/[0.05] text-body text-ink-strong rounded-xl px-3 py-2 resize-none focus:outline-none focus:bg-ink/[0.08] focus:ring-2 focus:ring-brand/50"
           />
           <div className="flex items-center justify-end gap-2 flex-wrap">
             {/* 继续说(飞书式续说,issue #20):按住追录,松开转录追加到已有文本后面 */}

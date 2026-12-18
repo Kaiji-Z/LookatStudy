@@ -18,6 +18,7 @@ import { useLang } from "../../lib/i18n.js";
 import { DiagramViewerModal } from "./DiagramViewerModal.js";
 import { CanvasStage } from "../CanvasStage.js";
 import { highlightLines } from "../../lib/lazy-shiki.js";
+import { scrollIntoViewMotion } from "../../lib/scroll-motion.js";
 
 interface Annotation {
   lineStart: number;
@@ -68,7 +69,7 @@ export function CodeWalkthroughArtifact({ data, variant = "card" }: { data: unkn
       // 滚动代码块到标注的起始行(弹窗开着滚弹窗内的行,否则滚内联的行)
       const a = d.annotations[next];
       const el = (expanded ? canvasLineRefs : lineRefs).current[a.lineStart - 1];
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollIntoViewMotion(el);
     }
   };
 

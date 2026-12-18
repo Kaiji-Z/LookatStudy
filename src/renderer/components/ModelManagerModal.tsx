@@ -12,7 +12,7 @@
  * llm-config-changed 广播驱动刷新;弹窗打开时顺手尽力刷新模型目录(24h 缓存,失败静默)。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Plus, Search, Wrench, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Plus, Search, Wrench, X, XCircle } from "lucide-react";
 import type { CustomProvider, ProviderPresetInfo, SettingKey } from "@shared/types";
 import { formatTokenCount } from "@shared/token-estimate";
 import { api } from "../lib/api.js";
@@ -219,7 +219,7 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
             aria-label={t("action.close")}
             className="w-8 h-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink-strong hover:bg-surface-3"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 

@@ -1408,6 +1408,339 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     });
   }
 
+  // ── ui-polish 批次 1:可访问性红线(真键盘事件)──────────────────────────
+  // 此前会话标签页是不可聚焦的 div(键盘只能靠 Ctrl+Tab);全局焦点环规则给元素写死
+  // border-radius(未分层,压过所有 Tailwind 圆角);对话流无 role=log(读屏不播报导师
+  // 回复);工具失败把原始错误串当正文裸渲染;JS behavior:"smooth" 无视减少动效
+  // (Electron 44 实测:reduce 下照样播 ~800ms 动画)。
+  // 键盘事件走 webContents.sendInputEvent——合成 KeyboardEvent 是 untrusted,不触发
+  // 按钮的默认激活,证不了"回车可切换"。减少动效用 CDP Emulation.setEmulatedMedia 模拟。
+  // 造数:当前课时下三条线程——A 六条长消息(撑出可滚动的对话流)、B 空线程、
+  // C 一条带 output-error 工具块的消息。现场清理:消息与线程直删 + 还原模拟。
+  {
+    const COURSE = "seed-lookatstudy-guide";
+    const RAW = "UITABKEY_RAW_ERROR_TOKEN";
+    type Bag = Record<string, any>;
+    let facts: Bag = {};
+    let tabReach: Bag = {};
+    let arrow: Bag = {};
+    let enter: Bag = {};
+    let toolErr: Bag = {};
+    let ring: Bag = {};
+    let motion: Bag = {};
+    let created: Bag = {};
+    let dbg: Electron.Debugger | null = null;
+    // 真实按键是 keydown → keypress → keyup:sendInputEvent 的 keyDown 不带字符事件时
+    // Chromium 不产生 keypress,而按钮的回车激活恰恰挂在 keypress 上(首轮实测:回车无反应)。
+    // 可产生字符的键补一个 char 事件。方向键/Tab 不产生字符,不补。
+    const press = async (keyCode: string, char?: string) => {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+      if (char) win.webContents.sendInputEvent({ type: "char", keyCode: char });
+      await new Promise((r) => setTimeout(r, 40));
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      await new Promise((r) => setTimeout(r, 160));
+    };
+    const Balls = `
+      var balls = Array.prototype.slice.call(document.querySelectorAll('button[data-testid^="map-node-"]:enabled'))
+        .filter(function(b){ return !/exam/.test(b.getAttribute('data-testid') || ''); });`;
+    try {
+      // 0) 当前课时 = 第一个可用课时球(与 speech/math 段同一个);解析完整节点 id
+      const pick = await jsTimeout(win.webContents, `
+        (function() { ${Balls}
+          return { nodeId: balls.length ? (balls[0].getAttribute('data-testid') || '').replace('map-node-', '') : null };
+        })()
+      `);
+      let fullNodeId = "";
+      if (pick?.nodeId) {
+        const rows = getDb().select({ id: contentNodes.id }).from(contentNodes)
+          .where(and(eq(contentNodes.courseId, COURSE), like_(contentNodes.id, `${pick.nodeId}%`)))
+          .all();
+        fullNodeId = rows[0]?.id ?? "";
+      }
+      // 1) 建三条线程(逐条隔 30ms:列表按 updatedAt 倒序,保证 C>B>A 的稳定序)
+      created = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          try {
+            var mk = async function(title) {
+              var th = await window.api.threadCreate({ courseId: ${JSON.stringify(COURSE)}, focusNodeId: ${JSON.stringify(fullNodeId)}, title: title });
+              await sleep(30);
+              return th ? th.id : null;
+            };
+            return { a: await mk("UITAB-ALPHA"), b: await mk("UITAB-BETA"), c: await mk("UITAB-GAMMA") };
+          } catch (e) { return { error: String(e) }; }
+        })()
+      `)) ?? {};
+      if (created?.a && created?.b && created?.c) {
+        const now = new Date().toISOString();
+        const filler = "这一段是撑高对话流用的正文,不承载语义;理解一个概念最好的办法是把它讲给别人听,讲到对方点头为止。".repeat(6);
+        for (let i = 1; i <= 6; i++) {
+          const text = `UITAB-A-${i} ${filler}`;
+          getDb().insert(chatMessages).values({
+            id: `uitabkey-a-m${i}`, threadId: created.a, role: "assistant", content: text,
+            partsJson: JSON.stringify([{ type: "text", text }]), createdAt: now,
+          }).run();
+        }
+        getDb().insert(chatMessages).values({
+          id: "uitabkey-c-m1", threadId: created.c, role: "assistant",
+          content: "UITAB-TOOLERR-MSG 这一步没有成功。",
+          partsJson: JSON.stringify([
+            { type: "text", text: "UITAB-TOOLERR-MSG 这一步没有成功。" },
+            { type: "tool-call", toolName: "generate_quiz", state: "output-error",
+              error: `${RAW} {"code":"AUDIT_FIXTURE","path":["questions",0,"options"],"message":"${"TooLongWithoutBreak ".repeat(28)}"}` },
+          ]),
+          createdAt: now,
+        }).run();
+        for (const [id, n] of [[created.a, 6], [created.c, 1]] as const) {
+          // 只补 messageCount,不动 updatedAt(列表按它倒序,序 C>B>A 是后续断言的前提)
+          getDb().update(threadsTable).set({ messageCount: n }).where(eq(threadsTable.id, id)).run();
+        }
+        markDirty();
+      }
+      // 2) 换节点再换回 → useThreads reload;读标签结构
+      facts = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          ${Balls}
+          if (balls.length < 2) return { error: "need 2 lesson balls" };
+          balls[1].click(); await sleep(600); balls[0].click(); await sleep(900);
+          var all = Array.prototype.slice.call(document.querySelectorAll('[data-testid^="thread-tab-"]'));
+          // 右栏笔记本也是 tablist:取会话标签所在的那个,别拿文档里第一个
+          var list = all.length ? all[0].closest('[role="tablist"]') : null;
+          var stream = document.querySelector('[data-testid="chat-stream"]');
+          var byTitle = function(s){ return all.filter(function(el){ return (el.textContent || "").indexOf(s) >= 0; })[0] || null; };
+          var desc = function(el) { return el ? { tag: el.tagName, type: el.getAttribute("type"), role: el.getAttribute("role"), selected: el.getAttribute("aria-selected"), tabIndex: el.tabIndex } : null; };
+          var a = byTitle("UITAB-ALPHA"), b = byTitle("UITAB-BETA"), c = byTitle("UITAB-GAMMA");
+          var stops = all.filter(function(el){ return el.tabIndex === 0; });
+          return {
+            count: all.length,
+            tablistRole: list ? list.getAttribute("role") : null,
+            tablistLabel: list ? (list.getAttribute("aria-label") || "") : null,
+            a: desc(a), b: desc(b), c: desc(c),
+            order: !!a && !!b && !!c && all.indexOf(c) < all.indexOf(b) && all.indexOf(b) < all.indexOf(a),
+            stops: stops.length,
+            stopIsSelected: stops.length === 1 ? stops[0].getAttribute("aria-selected") === "true" : null,
+            nestedButton: c ? c.querySelector("button, input") !== null : null,
+            streamRole: stream ? stream.getAttribute("role") : null,
+            streamLive: stream ? stream.getAttribute("aria-live") : null,
+          };
+        })()
+      `)) ?? {};
+      // 3) 真实 Tab:从标签行前一个可聚焦元素按 Tab,必须落到标签行的漫游停靠点
+      tabReach = (await jsTimeout(win.webContents, `
+        (function() {
+          var all = Array.prototype.slice.call(document.querySelectorAll('[data-testid^="thread-tab-"]'));
+          var stop = all.filter(function(el){ return el.tabIndex === 0; })[0] || null;
+          if (!stop) return { stop: null };
+          var vis = function(el){ var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          var tabbables = Array.prototype.slice.call(document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]'))
+            .filter(function(el){ return el.tabIndex >= 0 && !el.disabled && vis(el); });
+          var idx = tabbables.indexOf(stop);
+          var prev = idx > 0 ? tabbables[idx - 1] : null;
+          if (prev) prev.focus();
+          return { idx: idx, prev: prev ? prev.tagName + (prev.getAttribute("data-testid") ? "#" + prev.getAttribute("data-testid") : "") : null, focusedPrev: prev ? document.activeElement === prev : null };
+        })()
+      `)) ?? {};
+      win.focus();
+      win.webContents.focus();
+      const focusDesc = `
+        var f = document.activeElement;
+        var name = function(el){ return el ? el.tagName + (el.getAttribute("data-testid") ? "#" + el.getAttribute("data-testid") : "") : "null"; };
+        return { at: name(f), isTab: !!(f && f.matches && f.matches('[role="tab"]')), tabIndex: f ? f.tabIndex : null,
+                 selected: f ? f.getAttribute("aria-selected") : null, outline: f ? getComputedStyle(f).outlineStyle : null };`;
+      if (tabReach?.idx > 0) {
+        for (let n = 1; n <= 4 && !tabReach.onTab; n++) {
+          await press("Tab");
+          const at = await jsTimeout(win.webContents, `(function(){ ${focusDesc} })()`);
+          tabReach.presses = n;
+          tabReach.path = `${tabReach.path || ""}${tabReach.path ? " → " : ""}${at?.at}`;
+          tabReach.onTab = at?.isTab === true;
+          tabReach.at = at;
+        }
+      }
+      // 4) 方向键漫游:焦点在 C 上按 →,焦点与选中态一起到 B(自动激活)
+      const focusTab = (title: string) => jsTimeout(win.webContents, `
+        (function() {
+          var all = Array.prototype.slice.call(document.querySelectorAll('[data-testid^="thread-tab-"]'));
+          var el = all.filter(function(x){ return (x.textContent || "").indexOf(${JSON.stringify(title)}) >= 0; })[0] || null;
+          if (el) el.focus();
+          return { found: !!el, focused: !!el && document.activeElement === el };
+        })()
+      `);
+      const selState = () => jsTimeout(win.webContents, `
+        (function() {
+          var all = Array.prototype.slice.call(document.querySelectorAll('[data-testid^="thread-tab-"]'));
+          var pick = function(s){ return all.filter(function(x){ return (x.textContent || "").indexOf(s) >= 0; })[0] || null; };
+          var b = pick("UITAB-BETA"), c = pick("UITAB-GAMMA"), f = document.activeElement;
+          return { bSelected: b ? b.getAttribute("aria-selected") : null, cSelected: c ? c.getAttribute("aria-selected") : null,
+                   bTabIndex: b ? b.tabIndex : null, cTabIndex: c ? c.tabIndex : null,
+                   focusOn: f === b ? "b" : f === c ? "c" : "other" };
+        })()
+      `);
+      const cFocus = await focusTab("UITAB-GAMMA");
+      await press("Right");
+      arrow = { cFocus, ...(await selState()) };
+      // 5) 回车选中:焦点移到未选中的 C,按回车 → C 成为当前会话
+      const cFocus2 = await focusTab("UITAB-GAMMA");
+      await press("Enter", "\r");
+      enter = { cFocus: cFocus2, ...(await selState()) };
+      // 6) 工具错误块:友好摘要 + 原始错误折叠可展开 + 不横向溢出
+      toolErr = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          await sleep(300);
+          var stream = document.querySelector('[data-testid="chat-stream"]');
+          var pill = stream ? stream.querySelector('[data-testid="part-tool"][data-state="output-error"]') : null;
+          var det = pill ? pill.querySelector('[data-testid="tool-error-detail"]') : null;
+          var pre = det ? det.querySelector("pre") : null;
+          var sum = det ? det.querySelector("summary") : null;
+          var sr = stream ? stream.getBoundingClientRect() : null;
+          var pr = pill ? pill.getBoundingClientRect() : null;
+          var r = {
+            hasMsg: !!(stream && (stream.textContent || "").indexOf("UITAB-TOOLERR-MSG") >= 0),
+            pill: !!pill, detail: !!det, open: det ? det.open : null,
+            // 真正显示出来的那行(友好摘要);pill.textContent 会连收起的 <details> 里的原文一起算
+            label: pill ? ((pill.querySelector("span.text-warning") || {}).textContent || "") : null,
+            summaryText: sum ? (sum.textContent || "").trim() : null,
+            // 收起的 <details> 内容在 Chromium 里是 content-visibility:hidden:仍有(未排版的)布局盒,
+            // getClientRects 非空、offsetHeight 是假值——只有 checkVisibility() 真反映"有没有被绘制"
+            rawRenderedClosed: pre ? pre.checkVisibility() : null,
+            withinStream: !!(sr && pr) && pr.right <= sr.right + 1,
+            pillW: pr ? Math.round(pr.width) : null, streamW: sr ? Math.round(sr.width) : null,
+          };
+          if (det) det.open = true;
+          await sleep(120);
+          r.rawRenderedOpen = pre ? pre.checkVisibility() : null,
+          r.rawTextOk = pre ? (pre.textContent || "").indexOf(${JSON.stringify(RAW)}) >= 0 : null;
+          var pr2 = pill ? pill.getBoundingClientRect() : null;
+          r.withinStreamOpen = !!(sr && pr2) && pr2.right <= sr.right + 1;
+          r.streamOverflow = stream ? stream.scrollWidth - stream.clientWidth : null;
+          return r;
+        })()
+      `)) ?? {};
+      // 7) 焦点环不改几何:圆角探针(非 4px)在 :focus-visible 下圆角必须原样
+      ring = (await jsTimeout(win.webContents, `
+        (function() {
+          var p = document.createElement("button");
+          p.id = "uitabkey-probe"; p.className = "rounded-full px-3"; p.textContent = "probe";
+          document.body.appendChild(p);
+          var before = getComputedStyle(p).borderRadius;
+          p.focus();
+          var cs = getComputedStyle(p);
+          var r = { before: before, after: cs.borderRadius, outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, focusVisible: p.matches(":focus-visible") };
+          p.blur(); p.remove();
+          return r;
+        })()
+      `)) ?? {};
+      // 8) 减少动效 → 跳转消息的滚动瞬时;对照(不模拟)→ 平滑动画
+      try {
+        dbg = win.webContents.debugger;
+        dbg.attach("1.3");
+      } catch { dbg = null; }
+      const jumpScroll = () => jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          var all = Array.prototype.slice.call(document.querySelectorAll('[data-testid^="thread-tab-"]'));
+          var a = all.filter(function(x){ return (x.textContent || "").indexOf("UITAB-ALPHA") >= 0; })[0] || null;
+          if (!a) return { error: "no ALPHA tab" };
+          a.click();
+          await sleep(500);
+          var stream = document.querySelector('[data-testid="chat-stream"]');
+          if (!stream) return { error: "no stream" };
+          stream.scrollTop = 0;
+          await sleep(60);
+          var s0 = stream.scrollTop;
+          window.dispatchEvent(new CustomEvent("lookatstudy-highlight-message", { detail: { msgId: "uitabkey-a-m6" } }));
+          var t0 = performance.now();
+          var at = async function(ms) { await sleep(Math.max(0, ms - (performance.now() - t0))); return Math.round(stream.scrollTop); };
+          var s60 = await at(60), s250 = await at(250), s1500 = await at(1500);
+          return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, s0: s0, s60: s60, s250: s250, s1500: s1500,
+                   max: stream.scrollHeight - stream.clientHeight };
+        })()
+      `);
+      if (dbg) {
+        await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        motion.reduced = await jumpScroll();
+        await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
+      }
+      motion.control = await jumpScroll();
+    } catch (e) {
+      facts.error = String(e);
+    } finally {
+      // 现场清理(状态卫生):消息 + 线程直删;还原媒体模拟;切节点让标签行刷新
+      if (dbg) {
+        try {
+          await dbg.sendCommand("Emulation.setEmulatedMedia", { features: [] });
+          dbg.detach();
+        } catch { /* 非关键 */ }
+      }
+      for (const id of [created?.a, created?.b, created?.c]) {
+        if (!id) continue;
+        try {
+          getDb().delete(chatMessages).where(eq(chatMessages.threadId, id)).run();
+          getDb().delete(threadsTable).where(eq(threadsTable.id, id)).run();
+        } catch { /* 非关键 */ }
+      }
+      markDirty();
+      await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          ${Balls}
+          if (balls.length < 2) return;
+          balls[1].click(); await sleep(500); balls[0].click(); await sleep(700);
+        })()
+      `);
+    }
+    const tabsOk = ["a", "b", "c"].every((k) => {
+      const d = facts[k];
+      return d?.tag === "BUTTON" && d?.type === "button" && d?.role === "tab" && typeof d?.tabIndex === "number";
+    });
+    results.push({
+      name: "ui-polish a11y: thread tabs are <button role=tab> in a labelled tablist, roving tabindex, gear not nested",
+      ok: tabsOk && facts.count >= 3 && facts.tablistRole === "tablist" && !!facts.tablistLabel &&
+        facts.stops === 1 && facts.stopIsSelected === true && facts.nestedButton === false && facts.order === true,
+      detail: { created: !!created?.c, facts },
+    });
+    results.push({
+      name: "ui-polish a11y: Tab key reaches the thread tab stop (real key event)",
+      ok: tabReach?.onTab === true && tabReach?.at?.tabIndex === 0 && tabReach?.at?.outline === "solid",
+      detail: { idx: tabReach?.idx, prev: tabReach?.prev, presses: tabReach?.presses, path: tabReach?.path, at: tabReach?.at },
+    });
+    results.push({
+      name: "ui-polish a11y: ArrowRight moves focus + activates next tab; Enter selects the focused tab (real key events)",
+      ok: arrow?.cFocus?.focused === true && arrow?.focusOn === "b" && arrow?.bSelected === "true" && arrow?.cSelected === "false" &&
+        arrow?.bTabIndex === 0 && arrow?.cTabIndex === -1 &&
+        enter?.focusOn === "c" && enter?.cSelected === "true" && enter?.bSelected === "false" &&
+        enter?.cTabIndex === 0 && enter?.bTabIndex === -1,
+      detail: { arrow, enter },
+    });
+    results.push({
+      name: "ui-polish: tool error = friendly summary + collapsed raw detail (expandable), no horizontal overflow",
+      ok: toolErr?.hasMsg === true && toolErr?.pill === true && toolErr?.detail === true && toolErr?.open === false &&
+        toolErr?.rawRenderedClosed === false && toolErr?.rawRenderedOpen === true && toolErr?.rawTextOk === true &&
+        toolErr?.label === "出练习题没有成功" && (toolErr?.summaryText || "").indexOf(RAW) < 0 &&
+        toolErr?.withinStream === true && toolErr?.withinStreamOpen === true && toolErr?.streamOverflow <= 1,
+      detail: toolErr,
+    });
+    results.push({
+      name: "ui-polish a11y: focus ring keeps element geometry (rounded-full probe stays 9999px under :focus-visible)",
+      ok: ring?.focusVisible === true && ring?.outlineStyle === "solid" && ring?.before === ring?.after && ring?.before === "9999px",
+      detail: ring,
+    });
+    results.push({
+      name: "ui-polish a11y: chat stream is role=log with aria-live=polite",
+      ok: facts?.streamRole === "log" && facts?.streamLive === "polite",
+      detail: { role: facts?.streamRole, live: facts?.streamLive },
+    });
+    const mr = motion?.reduced, mc = motion?.control;
+    results.push({
+      name: "ui-polish: prefers-reduced-motion → jump-to-message scroll is instant (control run animates)",
+      ok: mr?.reduced === true && mr?.max > 200 && mr?.s60 === mr?.s1500 && mr?.s1500 > 0 &&
+        mc?.reduced === false && mc?.max > 200 && mc?.s0 < mc?.s250 && mc?.s250 < mc?.s1500 - 2,
+      detail: motion,
+    });
+  }
+
   // T-MATH (v0.19 数学渲染): 把当前课时的正文临时换成含 $..$/$$..$$ 的片段,
   // 切走再切回(强制重渲染)→ 断言 KaTeX 双层结构在场(视觉层+MathML annotation)。
   // 现场清理:恢复原 content(状态卫生,不污染后续步骤)。

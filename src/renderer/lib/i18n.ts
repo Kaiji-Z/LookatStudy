@@ -810,9 +810,6 @@ const translations: Record<Lang, Record<string, string>> = {
     // —— Notebook(康奈尔笔记:讲解/笔记标签全量文案)——
     "notebook.empty.select_node": "从左侧地图选一个节点开始学习,讲解会显示在这里",
     "notebook.empty.no_notes_message": "这一节还没有笔记。选中讲解文字「加笔记」,或问 AI「画个概念图」「出 3 道题」「做个对比表」",
-    "notebook.node_type.section": "章节",
-    "notebook.node_type.concept": "概念",
-    "notebook.node_type.lesson": "课时",
     "notebook.content.loading": "正在加载这一节的讲解…",
     "notebook.content.load_failed": "内容加载失败。",
     "notebook.content.retry": "重试",
@@ -1761,9 +1758,6 @@ const translations: Record<Lang, Record<string, string>> = {
     // —— Notebook (Cornell: explain / notes tab full copy) ——
     "notebook.empty.select_node": "Pick a node from the map on the left — its explanation shows here.",
     "notebook.empty.no_notes_message": "No notes for this lesson yet. Select explanation text to \"Add note\", or ask the AI to \"draw a concept map\", \"generate 3 questions\", or \"make a comparison table\".",
-    "notebook.node_type.section": "Chapter",
-    "notebook.node_type.concept": "Concept",
-    "notebook.node_type.lesson": "Lesson",
     "notebook.content.loading": "Loading this lesson…",
     "notebook.content.load_failed": "Failed to load content. ",
     "notebook.content.retry": "Retry",

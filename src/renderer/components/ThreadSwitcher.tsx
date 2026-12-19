@@ -129,9 +129,11 @@ export function ThreadSwitcher({
   return (
     <div className="shrink-0 bg-surface-1" data-testid="thread-switcher">
       {/* 极薄行:低对比文字标签,当前会话仅用 brand 点 + 加粗,无填充无描边。
-          整行 opacity-70 淡入背景,hover / 键盘焦点进来提到 100%。内容是主角,tab 让位。
+          整行淡入背景,hover / 键盘焦点进来提到 100%。内容是主角,tab 让位。
+          静止不透明度 0.8(暗色;浅色主题在 index.css 里是 0.85)——原来的 0.7 让未选中标签文字
+          只有 4.0:1 / 3.4:1(WCAG AA 要 4.5)。
           tablist 与「+」同在一条滚动行里(视觉与改造前一致:加号跟在最后一个标签后面)。 */}
-      <div className="flex items-center overflow-x-auto scrollbar-thin px-3 py-1.5 opacity-70 hover:opacity-100 focus-within:opacity-100 transition-opacity">
+      <div className="flex items-center overflow-x-auto scrollbar-thin px-3 py-1.5 opacity-80 hover:opacity-100 focus-within:opacity-100 transition-opacity">
         <div
           role="tablist"
           aria-label={t("thread.tablist.label")}

@@ -226,7 +226,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             data-testid="mermaid-expand"
             aria-label={t("artifact.viewer.open")}
             data-tooltip={t("artifact.viewer.open")}
-            className="w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 flex items-center justify-center"
+            className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 flex items-center justify-center"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -234,7 +234,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
         </div>
         <button
           onClick={() => window.open(liveUrl, "_blank")}
-          className="text-caption text-accent hover:underline font-bold shrink-0"
+          className="touch-hit text-caption text-accent hover:underline font-bold shrink-0"
           data-testid="mermaid-open-live"
           title={t("artifact.mermaid.openLive")}
         >

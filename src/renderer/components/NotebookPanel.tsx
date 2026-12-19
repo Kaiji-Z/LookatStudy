@@ -18,6 +18,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { api } from "../lib/api.js";
 import { applyPersistentMarksByText, applyPersistentMarksHighlight, supportsHighlightMarks, getNoteRange, getLastNoteRangeInContainer, flashNoteRange, flashMark, getTextModel, rangeToOffsets, markReadingSentence, clearReadingMark, resetReadingCursor, setLastNoteMark, centerReadingRangeInView } from "../lib/highlightText.js";
 import { normalizeMathNotation } from "../lib/math-normalize.js";
+import { isLeadingHeadingDup } from "../lib/heading-dup.js";
 import { playedSentencePrefix } from "@shared/speech-text";
 import { selectionPopoverPosition } from "../lib/selection-popover.js";
 import { Pin, Trash, ChevronDown, Pencil, Check, X, BookOpen, NotebookPen, MessageCircle, Image as ImageIcon, Lightbulb, Share2, ListChecks, Table2, GitBranch, Code2, Puzzle, Quote , Presentation, Volume2, Square } from "lucide-react";
@@ -574,6 +575,8 @@ function ContentTab({
       </div>
     );
   }
+  // 课文首个标题与本栏标题同文 → 本栏标题视觉隐藏(判定见 lib/heading-dup;正文不动)
+  const titleDup = !loading && !loadError && content ? isLeadingHeadingDup(selectedNode.title, content) : false;
   return (
     <div className="p-5 relative" data-testid="node-content" ref={contentRef}>
       {/* 整课朗读(v6):sticky 悬浮在讲解视口右上角,不随正文滚动 ——
@@ -623,15 +626,12 @@ function ContentTab({
           </button>
         </div>
       )}
-      <div className="text-caption font-bold text-brand uppercase tracking-wider mb-1">
-        {selectedNode.type === "section"
-          ? t("notebook.node_type.section")
-          : selectedNode.type === "concept"
-            ? t("notebook.node_type.concept")
-            : t("notebook.node_type.lesson")}
-      </div>
-      <div className="flex items-start justify-between gap-3 mb-4">
-        <h2 className="text-title font-extrabold text-ink-strong tracking-tight" data-testid="node-content-title">
+      {/* 标题:课文多以「# 课时标题」开头,首标题与本标题同文时本标题视觉隐藏(sr-only,留在 DOM 给
+          读屏与 testid)——同文连出两遍是噪音;不同文(课文首标题只是标题的一部分 / 正文不以标题开头)
+          则两边都留。只隐藏面板自己的标题,正文 DOM 一个字不动(朗读跟句 / 画线靠它逐字对齐)。
+          此前标题上方还有一行「课时 / 章节」kicker——同文第三次,kicker/eyebrow 是设计底线禁用项,已删。 */}
+      <div className={`flex items-start justify-between gap-3 ${titleDup ? "" : "mb-4"}`}>
+        <h2 className={`text-title font-extrabold text-ink-strong tracking-tight ${titleDup ? "sr-only" : ""}`} data-testid="node-content-title">
           {selectedNode.title}
         </h2>
       </div>
@@ -1249,9 +1249,11 @@ function TabBtn({
     >
       <Icon className="w-3 h-3" />
       <span>{label}</span>
+      {/* 数量角标:未选中「ink 字」而不是 ink-faint——ink-faint 落在 ink/10 的角标底上浅色 4.2 / 暗色 3.0;
+          选中「brand/15 底」而不是 /30——/30 时浅暗都只有 4.1 / 3.7(检测器实测,WCAG AA 要 4.5) */}
       {badge && (
         <span className={`text-caption px-1.5 py-0.5 rounded-full font-bold ${
-          active ? "bg-brand/30 text-brand" : "bg-ink/10 text-ink-faint"
+          active ? "bg-brand/15 text-brand" : "bg-ink/10 text-ink"
         }`}>
           {badge}
         </span>

@@ -1709,14 +1709,14 @@ function Header({
             onClick={() => onFontBump("down")}
             disabled={fontSize === "small"}
             data-testid="font-smaller"
-            className="touch-box text-label w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
+            className="touch-box text-label w-7 h-7 flex items-center justify-center rounded-md text-ink-muted hover:text-ink-strong hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
             title={t("header.font.smaller")}
           >A-</button>
           <button
             onClick={() => onFontBump("up")}
             disabled={fontSize === "large"}
             data-testid="font-larger"
-            className="touch-box text-body w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
+            className="touch-box text-body w-7 h-7 flex items-center justify-center rounded-md text-ink-muted hover:text-ink-strong hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
             title={t("header.font.larger")}
           >A+</button>
         </div>
@@ -2147,8 +2147,9 @@ function StreakBadge({ streak }: { streak: Streak }) {
           data-testid="freeze-badge"
           title={t("streak.freeze.title", { n: streak.freezeCount })}
         >
-          <Shield className="w-3 h-3 text-review/80" aria-hidden="true" />
-          <span className="text-label font-bold text-review/80">{streak.freezeCount}</span>
+          {/* 不加透明度:数字 80% 时名义 4.56:1,小号粗体数字的抗锯齿把像素对比拉到 4.2(检测器实测);盾牌跟着数字同色 */}
+          <Shield className="w-3 h-3 text-review" aria-hidden="true" />
+          <span className="text-label font-bold text-review">{streak.freezeCount}</span>
         </span>
       )}
     </div>

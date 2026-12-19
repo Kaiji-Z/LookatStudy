@@ -218,10 +218,13 @@ html.light {
   --ink-rgb: 24 24 24;
   --ink-strong: #0A0A0A;  /* oklch(0.145 0 0) */
   --ink-strong-rgb: 10 10 10;
-  --ink-muted: #555555;  /* oklch(0.45 0 0) */
-  --ink-muted-rgb: 85 85 85;
-  --ink-faint: #717171;  /* oklch(0.55 0 0) */
-  --ink-faint-rgb: 113 113 113;
+  /* —— 二 / 三级文字:此前 0.45 / 0.55——ink-faint 落在输入卡底(ink 5% 叠 surface-1)上只有 4.2:1,
+     会话标签文字(ink-muted × 行不透明度)3.4:1。降到 0.42 / 0.50:输入卡底上 6.4 / 5.1,
+     三级层级(正文 0.21 → 0.42 → 0.50)不塌 —— */
+  --ink-muted: #4D4D4D;  /* oklch(0.42 0 0) */
+  --ink-muted-rgb: 77 77 77;
+  --ink-faint: #636363;  /* oklch(0.50 0 0) */
+  --ink-faint-rgb: 99 99 99;
 
   /* —— border(浅色:shadcn 0.92 共识)—— */
   --border: #E4E4E4;  /* oklch(0.92 0 0) */
@@ -274,11 +277,13 @@ html.light {
   --warning-tint: #BB071E14;  /* oklch(0.50 0.20 25.2 / 0.08) */
   --warning-tint-border: #BB071E38;  /* oklch(0.50 0.20 25.2 / 0.22) */
 
-  /* —— review 橙(降 L:0.7→0.55,白底 5.20:1 过 AA)—— */
-  --review: #B84B00;  /* oklch(0.55 0.17 45) */
-  --review-rgb: 189 70 0;
-  --review-glow: #B84B001F;  /* oklch(0.55 0.17 45 / 0.12) */
-  --review-tint: #B84B0014;  /* oklch(0.55 0.17 45 / 0.08) */
+  /* —— review 橙(降 L:0.7→0.50;0.55 时白底 5.2 过线,但当文字落在自己的 10% 色底上(标题栏连胜数字)
+     只有 4.25——再降一档:色底上 5.5、白底 6.4)。彩度同时收到 0.14:0.17 越出 sRGB 色域,越界色在两套对账里
+     会得到两个不同的 hex(verify-theme 按降彩度映射、verify-ui-polish T11 按引擎实渲的原始换算值),域内两套一致 —— */
+  --review: #A14206;  /* oklch(0.50 0.14 45) */
+  --review-rgb: 161 66 6;
+  --review-glow: #A142061F;  /* oklch(0.50 0.14 45 / 0.12) */
+  --review-tint: #A1420614;  /* oklch(0.50 0.14 45 / 0.08) */
 
   /* —— exam 紫(降 L:0.627→0.50,白底 6.66:1 过 AA)—— */
   --exam: #7D37BD;  /* oklch(0.50 0.20 303.9) */
@@ -304,8 +309,8 @@ html.light {
     --surface-3: oklch(0.94 0.003 270);
     --ink: oklch(0.21 0 0);
     --ink-strong: oklch(0.145 0 0);
-    --ink-muted: oklch(0.45 0 0);
-    --ink-faint: oklch(0.55 0 0);
+    --ink-muted: oklch(0.42 0 0);
+    --ink-faint: oklch(0.50 0 0);
     --border: oklch(0.92 0 0);
     --border-faint: oklch(0.95 0 0);
     --brand: oklch(0.55 0.16 137.6);
@@ -330,9 +335,9 @@ html.light {
     --warning-ring: oklch(0.50 0.20 25.2 / 0.18);
     --warning-tint: oklch(0.50 0.20 25.2 / 0.08);
     --warning-tint-border: oklch(0.50 0.20 25.2 / 0.22);
-    --review: oklch(0.55 0.17 45);
-    --review-glow: oklch(0.55 0.17 45 / 0.12);
-    --review-tint: oklch(0.55 0.17 45 / 0.08);
+    --review: oklch(0.50 0.14 45);
+    --review-glow: oklch(0.50 0.14 45 / 0.12);
+    --review-tint: oklch(0.50 0.14 45 / 0.08);
     --exam: oklch(0.50 0.20 303.9);
     --exam-dark: oklch(0.42 0.20 301.9);
     --exam-light: oklch(0.58 0.15 305.5);
@@ -364,6 +369,96 @@ html.light .map-rail-scope {
   html.light .map-rail-scope {
     --border: oklch(0.27 0.005 270);
     --border-faint: oklch(0.22 0.005 270);
+  }
+}
+
+/* ============================================================
+ * 浅色主题的文字对比度(ui-polish 批次 3a,2026-12;检测器实测的低对比文字)
+ *
+ * brand 是为白底压暗的(L 0.55):当文字用时白底 4.55、surface-1 上 4.29、落在自己的 10% 色底上
+ * 只有 3.8——标题栏经验值读数、选中的标签、logo「Study」都不过 WCAG AA 的 4.5。文字一律读
+ * brand-dark(L 0.45:6.9 / 6.5 / 5.6);填充(bg-brand)不动。暗色主题不受影响(深底上 brand
+ * 本就 8:1 以上)。两条规则未分层,压得过 Tailwind 的同名工具类。
+ * ============================================================ */
+html.light .text-brand { color: rgb(var(--brand-dark-rgb) / var(--tw-text-opacity, 1)); }
+html.light .hover\:text-brand:hover { color: rgb(var(--brand-dark-rgb) / var(--tw-text-opacity, 1)); }
+
+/* 会话标签行静止不透明度:未选中标签是 ink-muted 乘行不透明度。原来的 0.7 只有 4.0:1(暗色)/
+   3.4:1(浅色);暗色提到 0.8(ThreadSwitcher 的 opacity-80),浅色要 0.85。Tailwind 的
+   hover:opacity-100 特异性更低,这里把两个状态一并补上。 */
+html.light [data-testid="thread-switcher"] > div { opacity: 0.85; }
+html.light [data-testid="thread-switcher"] > div:hover,
+html.light [data-testid="thread-switcher"] > div:focus-within { opacity: 1; }
+
+/* ============================================================
+ * 左栏的深色玻璃面板(两种主题都是深底):顶部悬浮条(tab 胶囊 + 课程标题 / 进度 / 搜索与复习
+ * 药丸)、全栏搜索面板,挂 .rail-glass。浅色模式下语义色跟着 html.light 走了浅色档——
+ * brand #3C8613 / review #BD4600 / accent #006B99 落在深玻璃上只有 2.8–3.9:1(检测器实测:
+ * 选中的「课程地图」标签、有待复习时的复习药丸)。玻璃内把整套语义色锁回暗色档(与 :root
+ * 逐值相同,verify-ui-polish T19 对账);天空、气球、路径不在此列——它们在浅色天空上本就该用
+ * 浅色档。--brand-dark 也一并锁回:上面 .text-brand 的覆盖在玻璃里读的是它。
+ * ============================================================ */
+html.light .map-rail-scope .rail-glass {
+  --brand: #58CC01;  --brand-rgb: 88 204 1;
+  --brand-dark: #46A302;  --brand-dark-rgb: 70 163 2;
+  --brand-light: #7ED957;  --brand-light-rgb: 126 217 87;
+  --brand-glow: #58CC0159;  --brand-ring: #58CC0126;
+  --accent: #1DB0F6;  --accent-rgb: 29 176 246;
+  --accent-dark: #098CDC;  --accent-dark-rgb: 9 140 220;
+  --accent-light: #65C6FF;  --accent-light-rgb: 93 198 255;
+  --accent-glow: #1DB0F64C;  --accent-ring: #1DB0F626;
+  --gold: #FFC801;  --gold-rgb: 255 200 1;
+  --gold-dark: #D59800;  --gold-dark-rgb: 216 151 0;
+  --gold-light: #FFE294;  --gold-light-rgb: 255 223 83;
+  --gold-glow: #FFC80173;  --gold-ring: #FFC80133;
+  --warning: #FF4B4B;  --warning-rgb: 255 75 75;
+  --warning-dark: #D01C29;  --warning-dark-rgb: 208 28 41;
+  --warning-light: #FF7E77;  --warning-light-rgb: 255 117 111;
+  --warning-glow: #FF4B4B4C;  --warning-ring: #FF4B4B26;
+  --warning-tint: #FF4B4B1A;  --warning-tint-border: #FF4B4B40;
+  --review: #FA6E1D;  --review-rgb: 250 110 29;
+  --review-glow: #FA6E1D26;  --review-tint: #FA6E1D1A;
+  --exam: #A855F7;  --exam-rgb: 168 85 247;
+  --exam-dark: #7E22CE;  --exam-dark-rgb: 126 34 206;
+  --exam-light: #C084FC;  --exam-light-rgb: 192 132 252;
+  --exam-locked: #524569;  --exam-locked-rgb: 82 69 105;
+  --exam-locked-mix: #372C4B;
+  --exam-glow: #A855F759;  --exam-ring: #A855F726;
+}
+@supports (color: oklch(0.748 0.229 137.6)) {
+  html.light .map-rail-scope .rail-glass {
+    --brand: oklch(0.748 0.229 137.6);
+    --brand-dark: oklch(0.633 0.193 137.5);
+    --brand-light: oklch(0.801 0.188 137.5);
+    --brand-glow: oklch(0.748 0.229 137.6 / 0.35);
+    --brand-ring: oklch(0.748 0.229 137.6 / 0.15);
+    --accent: oklch(0.718 0.151 237.1);
+    --accent-dark: oklch(0.619 0.155 245.4);
+    --accent-light: oklch(0.79 0.13 237);
+    --accent-glow: oklch(0.718 0.151 237.1 / 0.3);
+    --accent-ring: oklch(0.718 0.151 237.1 / 0.15);
+    --gold: oklch(0.857 0.175 88.5);
+    --gold-dark: oklch(0.72 0.16 80);
+    --gold-light: oklch(0.92 0.16 90);
+    --gold-glow: oklch(0.857 0.175 88.5 / 0.45);
+    --gold-ring: oklch(0.857 0.175 88.5 / 0.2);
+    --warning: oklch(0.671 0.217 25.2);
+    --warning-dark: oklch(0.55 0.21 25);
+    --warning-light: oklch(0.74 0.18 25);
+    --warning-glow: oklch(0.671 0.217 25.2 / 0.3);
+    --warning-ring: oklch(0.671 0.217 25.2 / 0.15);
+    --warning-tint: oklch(0.671 0.217 25.2 / 0.1);
+    --warning-tint-border: oklch(0.671 0.217 25.2 / 0.25);
+    --review: oklch(0.7 0.19 45);
+    --review-glow: oklch(0.7 0.19 45 / 0.15);
+    --review-tint: oklch(0.7 0.19 45 / 0.1);
+    --exam: oklch(0.627 0.233 303.9);
+    --exam-dark: oklch(0.496 0.237 301.9);
+    --exam-light: oklch(0.722 0.177 305.5);
+    --exam-locked: oklch(0.42 0.06 300);
+    --exam-locked-mix: oklch(0.32 0.055 300);
+    --exam-glow: oklch(0.627 0.233 303.9 / 0.35);
+    --exam-ring: oklch(0.627 0.233 303.9 / 0.15);
   }
 }
 
@@ -657,6 +752,10 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
      容器沿上下裁掉,行给个最小高度让 44 高放得下。 */
   [data-testid="thread-switcher"] > div {
     min-height: 3rem;
+    /* 行的 12px 右留白挪到滚动容器外:sticky 的吸附位是容器的「内容缘」,留白留在容器内时「+」钉在离行右缘
+       12px 处,那一带留白里照样滚着标签文字(420 宽、标签条溢出时露出一截 label,实测 13px)。 */
+    padding-right: 0;
+    margin-right: 0.75rem;
   }
   /* 标题栏头像与设置齿轮紧挨着:头像的伪元素向右多出 3px 会压住齿轮左缘(实测齿轮命中宽掉到 41),让出净空 */
   [data-testid="header-profile"] {
@@ -677,10 +776,14 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
   }
   /* 「+」钉在标签行右端:标签条是横向滚动容器、「+」排在条尾,条一宽它就被滚出可视区(实测 390 宽 x≈632、
      1600 宽 x≈938,主构建同样),手机上新建会话入口实际点不到。sticky 让它始终留在行的右端;标签从它
-     下面滚过,所以给它与标签行同色的不透明底。滚到条尾时它回到自然位置(跟在最后一个标签后面)。 */
+     下面滚过,所以给它与标签行同色的不透明底。滚到条尾时它回到自然位置(跟在最后一个标签后面)。
+     不透明底一直延伸到滚动容器右缘(right: 0 + 右内边距,盒子加宽补回):只盖住自身时右侧会露出被裁断的
+     标签文字(隔离评审在 420 宽下看到);行自己的右留白已挪到滚动容器外(上一条规则),那一带是不透明的行底。 */
   [data-testid="thread-new"] {
     position: sticky;
-    right: 0.75rem;
+    right: 0;
+    padding-right: 0.75rem;
+    width: calc(1.5rem + 0.375rem + 0.75rem);
     padding-left: 0.375rem;
     background: rgb(var(--surface-1-rgb));
   }

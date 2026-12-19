@@ -213,7 +213,7 @@ export function MapRail(props: MapRailProps & { fullWidth?: boolean; width?: num
 
       {/* tab 栏 + 标题:都悬浮(absolute),不占文档流。
           map-path 全高滚动,球和内容从屏幕边缘(tab 顶部)才开始被遮。 */}
-      <div className="absolute top-0 left-0 right-0 z-40 px-2 pt-2 pb-2 pointer-events-none [&_button]:pointer-events-auto" data-testid="map-rail-topbar">
+      <div className="rail-glass absolute top-0 left-0 right-0 z-40 px-2 pt-2 pb-2 pointer-events-none [&_button]:pointer-events-auto" data-testid="map-rail-topbar">
         {/* tab 胶囊 */}
         <div className="flex p-1 rounded-lg gap-1 mb-2" style={{ background: "rgb(var(--surface-rail-rgb) / 0.55)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }}>
           <button onClick={() => setPanel("map")} data-testid="map-tab-map" className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-md text-label font-bold transition-colors ${panel === "map" ? "bg-brand/20 text-brand" : "text-white/50 hover:text-white/80"}`}>

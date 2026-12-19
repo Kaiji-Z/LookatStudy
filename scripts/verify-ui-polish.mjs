@@ -30,9 +30,16 @@
  *   T14 移动 web 安全区:viewport-fit=cover + 标题栏避让上 inset + 中栏避让下 inset
  *   T15 字号入口:设置页「外观」有三档选择(单栏档没有标题栏 A-/A+,此前无入口)
  *   T16 批次 2 的真 GUI 断言在场(粗指针命中区 / 安全区 / 字号入口恢复原值)
+ *   T17 toastAnchor 纯函数(胶囊居中于中栏、落在顶部各行之下;中栏不在场退回视口居中)+ Toast 容器
+ *       改用锚点(此前钉视口顶部居中:任何三栏宽度下都压住右栏标签栏与会话标签行)
+ *   T18 isLeadingHeadingDup 纯函数(正文首个标题与面板标题同文才算重复)+ 右栏不再渲染 kicker、
+ *       同文时只把面板自己的标题视觉隐藏(正文 DOM 一个字不动——朗读跟句 / 画线靠它逐字对齐)
+ *   T19 文字对比度(WCAG 相对亮度实算,非肉眼):会话标签行静止不透明度下 ≥4.5;浅色三级文字 ≥4.5;
+ *       浅色 text-brand 当文字用读 brand-dark;左栏深色玻璃面板在浅色模式把语义色锁回暗色档;
+ *       检测器复测后的残留(右栏角标 / 标题栏调色板色 / 浅色 review / 暗色冻结枚数);三条真 GUI 断言在场
  *
  * 跑法: npx tsx scripts/verify-ui-polish.mjs (也被 verify:core 调用;tsx 是为了直测
- *       roving-tab / scroll-motion 两个纯函数模块)
+ *       roving-tab / scroll-motion / toast-anchor / heading-dup 四个纯函数模块)
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -502,6 +509,8 @@ const test = (name, fn) => {
     ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomOut}", "touch-box", "图卡缩小钮(24px,4px 间距成组)"],
     ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomReset}", "touch-box", "图卡复位钮(24px)"],
     ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomIn}", "touch-box", "图卡放大钮(24px)"],
+    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-expand"', "touch-box", "图卡放大查看钮(24px,与缩放钮同排;批次 2 漏网,隔离评审指出量测没覆盖图卡后补量补上)"],
+    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-open-live"', "touch-hit", "图卡 mermaid.live 链接(一行小字,行高被缩放钮撑到 44 后上下有净空)"],
   ];
   test("T13 触屏命中区:批次 2 清单内的小目标都挂了命中区工具类", () => {
     for (const [f, marker, cls, label] of TOUCH) {
@@ -550,7 +559,13 @@ const test = (name, fn) => {
     assert.ok(one('[data-testid="thread-switcher"] [role="tablist"] > div', "标签包裹层").includes("padding-right: 0.65rem"), "标签包裹层粗指针下必须 padding-right: 0.65rem(齿轮伪元素 44 宽放得下,不压下一个标签)");
     assert.ok(one('[data-testid="thread-switcher"] [role="tablist"] > div:last-child', "末位标签包裹层").includes("padding-right: 22px"), "末位标签包裹层粗指针下必须 padding-right: 22px(齿轮与「+」两个 44px 命中区放得下:中心距 47.5px)");
     const plus = one('[data-testid="thread-new"]', "「+」");
-    assert.ok(plus.includes("position: sticky") && plus.includes("right: 0.75rem"), "「+」粗指针下必须 position: sticky + right: 0.75rem(钉在标签行右端,不随标签条滚走)");
+    assert.ok(plus.includes("position: sticky") && /(^|[^-\w])right:\s*0;/.test(plus), "「+」粗指针下必须 position: sticky + right: 0(钉在标签行右缘,不随标签条滚走)");
+    assert.ok(plus.includes("padding-right: 0.75rem") && plus.includes("width: calc(1.5rem + 0.375rem + 0.75rem)"), "「+」的不透明底必须延伸到滚动容器右缘(right: 0 + 右内边距 + 盒子加宽补回;只盖住自身时右侧会露出被裁断的标签文字)");
+    // sticky 的吸附位是滚动容器的「内容缘」:行原有的 12px 右留白(px-3)留在滚动容器内时,「+」右边 13px 的留白带里
+    // 照样滚着标签文字(420 宽、标签条溢出时实测露出一截 label)。把留白挪到滚动容器外(margin-right),
+    // 那一带就是行自己的不透明底。
+    const strip = one('[data-testid="thread-switcher"] > div', "标签行滚动容器");
+    assert.ok(/(^|[^-\w])padding-right:\s*0;/.test(strip) && /(^|[^-\w])margin-right:\s*0\.75rem;/.test(strip), "标签行滚动容器粗指针下必须 padding-right: 0 + margin-right: 0.75rem(行的右留白挪到滚动容器外,「+」与行右缘之间不再露出被裁断的标签文字)");
     assert.ok(plus.includes("background: rgb(var(--surface-1-rgb))"), "「+」钉住时标签从它下面滚过,必须有不透明底(与标签行同色)");
     assert.ok(one(".pane-resize-handle::before", "栏宽手柄命中带").includes("top: 3.5rem"), "栏宽手柄命中带粗指针下必须 top: 3.5rem(顶行让给会话标签行 / 笔记标签栏)");
   });
@@ -623,6 +638,244 @@ const test = (name, fn) => {
       "Emulation.setTouchEmulationEnabled",
       "Emulation.setSafeAreaInsetsOverride",
       "var restoreKey = out.beforeKey",
+    ]) assert.ok(ui.includes(m), `ui-test.ts: 缺「${m}」`);
+  });
+}
+
+/* ───────────────────────── T17 ───────────────────────── */
+{
+  const mod = await import("../src/renderer/lib/toast-anchor.ts").catch(() => null);
+  test("T17 toastAnchor 纯函数:居中于中栏、落在顶部各行之下;中栏不在场退回视口居中", () => {
+    assert.ok(mod, "缺 src/renderer/lib/toast-anchor.ts");
+    const { toastAnchor, TOAST_GAP, TOAST_TOP_FALLBACK } = mod;
+    const vw = 1600, vh = 1000;
+    const header = { left: 0, right: 1600, top: 0, bottom: 51 };
+    const threadRow = { left: 300, right: 1100, top: 51, bottom: 99 };
+    const nbTabs = { left: 1100, right: 1600, top: 51, bottom: 95 };
+    const chat = { left: 300, right: 1100, top: 51, bottom: 1000 };
+    // 三栏:居中于中栏(不是视口),顶部落到最下面那一行(会话标签行)之下
+    assert.deepEqual(toastAnchor({ viewport: { width: vw, height: vh }, chat, rows: [header, threadRow, nbTabs] }), { left: 700, top: 99 + TOAST_GAP, mode: "pane" });
+    // 右栏标签行更低时跟着下移(右栏的标签同样不得被压)
+    const lowerTabs = { ...nbTabs, bottom: 108 };
+    assert.equal(toastAnchor({ viewport: { width: vw, height: vh }, chat, rows: [header, threadRow, lowerTabs] }).top, 108 + TOAST_GAP);
+    // 中栏不在场:视口居中
+    assert.deepEqual(toastAnchor({ viewport: { width: vw, height: vh }, chat: null, rows: [header] }), { left: 800, top: 51 + TOAST_GAP, mode: "viewport" });
+    // 零尺寸 / 整条在屏幕外的行与中栏都算不在场
+    const hidden = { left: 0, right: 0, top: 0, bottom: 0 };
+    const offscreen = { left: -500, right: -100, top: 51, bottom: 99 };
+    assert.deepEqual(toastAnchor({ viewport: { width: 390, height: 844 }, chat: offscreen, rows: [hidden, offscreen] }), { left: 195, top: TOAST_TOP_FALLBACK, mode: "viewport" });
+    // 一行都不在场:回落到标题栏之下
+    assert.equal(toastAnchor({ viewport: { width: 390, height: 844 }, chat: null, rows: [] }).top, TOAST_TOP_FALLBACK);
+    // 矮视口:落点不被顶出屏幕
+    assert.ok(toastAnchor({ viewport: { width: 390, height: 300 }, chat: null, rows: [{ left: 0, right: 390, top: 0, bottom: 290 }] }).top <= 200);
+  });
+  const src = code(join(RENDERER, "components/Toast.tsx"));
+  test("T17 Toast 容器改用锚点(不再钉视口顶部居中——任何三栏宽度下都压住右栏标签栏与会话标签行)", () => {
+    assert.ok(/import\s*\{[^}]*toastAnchor[^}]*\}\s*from\s*"[^"]*lib\/toast-anchor(\.js|\.ts)?"/.test(src), "Toast.tsx: 未从 lib/toast-anchor 引入 toastAnchor");
+    const idx = src.indexOf('aria-live="polite"');
+    assert.ok(idx >= 0, "Toast.tsx: 找不到 Toast 容器(aria-live=polite)");
+    const tag = enclosingOpenTag(src, idx);
+    assert.ok(!/\btop-14\b/.test(tag) && !/\bleft-1\/2\b/.test(tag), "Toast.tsx: 容器还带着 top-14 / left-1/2(视口顶部居中)");
+    assert.ok(/style=\{\{\s*left:\s*anchor\.left,\s*top:\s*anchor\.top,\s*transform:\s*"translateX\(-50%\)"\s*\}\}/.test(tag), "Toast.tsx: 容器必须用锚点的 left/top(style),水平平移半幅居中");
+    assert.ok(/z-\[100\]/.test(tag), "Toast.tsx: 容器必须仍在抽屉(z-50)与确认卡之上(z-[100])");
+    // 锚点输入从真实 DOM 量:中栏 + 顶部三行(标题栏 / 会话标签行 / 右栏笔记标签栏)一个都不能少
+    for (const sel of ['[data-testid="chat-panel"]', '".app-header"', '[data-testid="thread-switcher"]', '[data-testid="notebook-tabs"]']) {
+      assert.ok(src.includes(sel), `Toast.tsx: 锚点量测漏了 ${sel}`);
+    }
+    // 布局自己变了没有事件可听:切走 / 切回左栏、拖栏宽、单栏切屏都是面板自己的事,window 的 resize / 按键 /
+    // 指针按下一概不触发(切栏的那次指针按下还发生在布局变化之前)——T2 实测胶囊停在原位、压住右栏标签栏。
+    // 在场期间逐帧重量(读数不变就不触发重渲染),胶囊始终跟着中栏。
+    assert.ok(/requestAnimationFrame\(/.test(src) && /cancelAnimationFrame\(/.test(src), "Toast.tsx: 胶囊在场期间必须逐帧重量锚点(requestAnimationFrame 循环,清理时 cancelAnimationFrame)——只在 resize / keydown / pointerdown 时重量,切栏后胶囊停在原位压住右栏标签栏");
+  });
+}
+
+/* ───────────────────────── T18 ───────────────────────── */
+{
+  const mod = await import("../src/renderer/lib/heading-dup.ts").catch(() => null);
+  test("T18 isLeadingHeadingDup 纯函数:正文首个标题与面板标题同文才算重复", () => {
+    assert.ok(mod, "缺 src/renderer/lib/heading-dup.ts");
+    const { isLeadingHeadingDup, leadingHeading, normalizeHeadingText } = mod;
+    assert.equal(isLeadingHeadingDup("教学人设与对话", "# 教学人设与对话\n\n正文"), true, "ATX 同文");
+    assert.equal(isLeadingHeadingDup("欢迎使用 LookatStudy", "---\ntitle: x\n---\n\n<!-- 注释 -->\n\n#  **欢迎使用 LookatStudy**  #\n\n正文"), true, "front matter / HTML 注释 / 行内强调 / 闭合 # 都不算差异");
+    assert.equal(isLeadingHeadingDup("Chapter 3", "Chapter 3\n========\n\ntext"), true, "Setext 一级");
+    assert.equal(isLeadingHeadingDup("小结", "小结\n---\n\n- a"), true, "Setext 二级");
+    assert.equal(isLeadingHeadingDup("A & B", "# A &amp; B\n"), true, "HTML 实体解码后同文");
+    assert.equal(isLeadingHeadingDup("章节考试:生成、限时与结算", "# 章节考试\n\n正文"), false, "正文首标题只是面板标题的一部分——不算同文,两边都保留");
+    assert.equal(isLeadingHeadingDup("Propose → Apply", "# Propose → Apply 协议"), false);
+    assert.equal(isLeadingHeadingDup("标题", "正文第一行没有标题\n\n## 小标题"), false, "首个标题不在正文开头(前面有正文)→ 不算");
+    assert.equal(isLeadingHeadingDup("列表", "- a\n- b\n\n---"), false, "列表项后的 --- 是分隔线,不是 Setext");
+    assert.equal(isLeadingHeadingDup("", "# 空"), false, "空标题");
+    assert.equal(isLeadingHeadingDup("空", ""), false);
+    assert.equal(leadingHeading("没有标题的正文"), null);
+    assert.equal(leadingHeading(""), null);
+    assert.equal(leadingHeading("---\n---\n"), null, "只有 front matter");
+    assert.equal(normalizeHeadingText("  Hello   <em>World</em> "), "hello world");
+  });
+  const src = code(join(RENDERER, "components/NotebookPanel.tsx"));
+  test("T18 右栏不再渲染 kicker;正文首标题同文时只把面板自己的标题视觉隐藏(正文 DOM 不动)", () => {
+    assert.ok(!/text-caption font-bold text-brand uppercase tracking-wider mb-1/.test(src), "NotebookPanel.tsx: 节点类型 kicker(uppercase tracking-wider)还在——kicker/eyebrow 是设计底线禁用项");
+    assert.ok(!src.includes("notebook.node_type."), "NotebookPanel.tsx: 还在引用 notebook.node_type.* 文案");
+    assert.ok(src.includes("isLeadingHeadingDup(selectedNode.title, content)"), "NotebookPanel.tsx: 没有用 isLeadingHeadingDup(面板标题, 课文原文) 判定");
+    const idx = src.indexOf('data-testid="node-content-title"');
+    assert.ok(idx >= 0, "NotebookPanel.tsx: 找不到 node-content-title");
+    const tag = enclosingOpenTag(src, idx);
+    assert.ok(/\btitleDup \? "sr-only" : ""/.test(tag), "面板标题在正文首标题同文时必须 sr-only(留在 DOM、视觉隐藏);不得改成条件渲染");
+    // 正文只读:渲染入口照旧吃原文,判定函数不改写它
+    assert.ok(src.includes("{normalizeMathNotation(content)}"), "NotebookPanel.tsx: 正文渲染入口变了(T18 的「正文 DOM 不动」前提要重新核)");
+    const i18n = code(join(RENDERER, "lib/i18n.ts"));
+    assert.ok(!i18n.includes('"notebook.node_type.'), "i18n.ts: notebook.node_type.* 已无引用,应一并删除(中英各三条)");
+  });
+}
+
+/* ───────────────────────── T19 ───────────────────────── */
+{
+  // WCAG 对比度:口径与 impeccable 检测器一致——前景带 alpha 时先在 sRGB 空间与背景混合
+  const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const lum = (rgb) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const blend = (fg, bg, a) => fg.map((c, i) => a * c + (1 - a) * bg[i]);
+  const hex = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const css = read(join(RENDERER, "index.css"));
+  const blocks = cssBlocks(css).filter((b) => b.decl);
+  const inSup = (b) => b.chain.some((p) => /^@supports/.test(p));
+  const rgbOf = (sel, sup) => {
+    const body = blocks.filter((b) => b.prelude === sel && inSup(b) === sup).map((b) => b.body).join("\n");
+    const map = {};
+    for (const m of body.matchAll(/(--[\w-]+)-rgb:\s*(\d+)\s+(\d+)\s+(\d+)/g)) map[m[1]] = [+m[2], +m[3], +m[4]];
+    return map;
+  };
+  const dark = rgbOf(":root", false), light = rgbOf("html.light", false);
+  const rule = (prelude) => blocks.filter((b) => b.prelude === prelude).map((b) => b.body).join("\n");
+  const AA = 4.5;
+
+  test("T19 会话标签行静止不透明度下,未选中标签文字 ≥4.5:1(暗色 / 浅色;此前 0.7 → 4.0 / 3.4)", () => {
+    const ts = code(join(RENDERER, "components/ThreadSwitcher.tsx"));
+    // 取行上第一个「空格 opacity-<n> 空格」(hover:opacity-100 的前面是冒号,不算)
+    const m = /data-testid="thread-switcher"[\s\S]{0,400}?className="[^"]*?\sopacity-(\d+)\s/.exec(ts);
+    assert.ok(m, "ThreadSwitcher.tsx: 找不到标签行(容器下的首行)的 opacity-<n>");
+    const darkOpacity = Number(m[1]) / 100;
+    const baseSel = 'html.light [data-testid="thread-switcher"] > div';
+    const lightRules = blocks.filter((b) => b.prelude === baseSel || b.prelude.startsWith(`${baseSel}:`));
+    const lightBody = (re) => (lightRules.find((b) => re.test(b.prelude))?.body ?? "").trim();
+    const lightRule = lightBody(/^html\.light \[data-testid="thread-switcher"\] > div$/);
+    const lm = /opacity:\s*([\d.]+)/.exec(lightRule);
+    assert.ok(lm, "index.css: 缺 html.light [data-testid=\"thread-switcher\"] > div { opacity } (浅色主题行不透明度)");
+    const lightOpacity = Number(lm[1]);
+    for (const [name, tok, o] of [["暗色", dark, darkOpacity], ["浅色", light, lightOpacity]]) {
+      const bg = tok["--surface-1"];
+      const fg = blend(tok["--ink-muted"], bg, o);
+      assert.ok(contrast(fg, bg) >= AA, `${name}:未选中标签文字 ${contrast(fg, bg).toFixed(2)}:1(ink-muted × 行不透明度 ${o} 落在 surface-1 上),应 ≥4.5`);
+      assert.ok(o < 1, `${name}:行不透明度 ${o}——标签行仍应比正文退后(设计:低对比文字标签,悬停 / 聚焦才提到 100%)`);
+    }
+    // 悬停 / 键盘聚焦进来提到 100%(浅色层规则的特异性更高,必须自己补全这两个状态)
+    const toFull = /^opacity:\s*1;?\s*$/;
+    assert.ok(toFull.test(lightBody(/:hover/)) && toFull.test(lightBody(/:focus-within/)), "index.css: 浅色层的标签行不透明度规则没有补 :hover / :focus-within → 100%(会压过 Tailwind 的 hover:opacity-100)");
+  });
+
+  test("T19 浅色主题的三级文字在白 / surface-1 / 输入卡底上 ≥4.5:1(ink-faint 此前 4.2 / ink-muted 勉强)", () => {
+    const bgs = [["白", hex("FFFFFF")], ["surface-1", light["--surface-1"]], ["输入卡底", blend(light["--ink"], light["--surface-1"], 0.05)]];
+    for (const tok of ["--ink-muted", "--ink-faint"]) {
+      for (const [name, bg] of bgs) {
+        const c = contrast(light[tok], bg);
+        assert.ok(c >= AA, `浅色 ${tok}(${light[tok].join(" ")}) 在${name}上 ${c.toFixed(2)}:1,应 ≥4.5`);
+      }
+    }
+    // 层级不塌:faint 仍明显弱于 muted,muted 弱于正文 ink
+    assert.ok(lum(light["--ink-muted"]) < lum(light["--ink-faint"]) * 0.8, "浅色 ink-muted 与 ink-faint 太接近,三级文字层级塌了");
+    assert.ok(lum(light["--ink"]) < lum(light["--ink-muted"]), "浅色 ink 应强于 ink-muted");
+  });
+
+  test("T19 浅色主题把 text-brand 当文字用时读 brand-dark(白 / surface-1 / 10% 色底 ≥4.5;此前 4.55 / 4.29 / 3.8)", () => {
+    const base = rule("html.light .text-brand");
+    assert.ok(/--brand-dark-rgb/.test(base), "index.css: 缺 html.light .text-brand { color: … --brand-dark-rgb … }");
+    const hov = rule('html.light .hover\\:text-brand:hover');
+    assert.ok(/--brand-dark-rgb/.test(hov), "index.css: 缺 html.light .hover\\:text-brand:hover 的同款覆盖(5 处悬停态)");
+    const fg = light["--brand-dark"];
+    for (const [name, bg] of [["白", hex("FFFFFF")], ["surface-1", light["--surface-1"]], ["brand 10% 色底", blend(light["--brand"], light["--surface-1"], 0.1)]]) {
+      const c = contrast(fg, bg);
+      assert.ok(c >= AA, `浅色 text-brand(brand-dark ${fg.join(" ")}) 在${name}上 ${c.toFixed(2)}:1,应 ≥4.5`);
+    }
+    // 只在浅色主题生效:暗色主题 text-brand 在深底上本就 ≥4.5,不得被这条覆盖波及
+    assert.equal(blocks.filter((b) => /^\.text-brand\b/.test(b.prelude) && !b.chain.some((c) => /html\.light/.test(c))).length, 0, "index.css: 出现了不受 html.light 约束的 .text-brand 覆盖规则");
+  });
+
+  test("T19 左栏深色玻璃面板在浅色模式下把语义色锁回暗色档(浅色档 brand/review/accent 落在深玻璃上只有 2.8–3.9)", () => {
+    const sel = "html.light .map-rail-scope .rail-glass";
+    // 两个层各自对账:hex 回退层比 -rgb 通道,@supports oklch 层比 oklch 原值
+    const decls = (s, sup) => {
+      const body = blocks.filter((b) => b.prelude === s && inSup(b) === sup).map((b) => b.body).join("\n");
+      const map = {};
+      for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) map[m[1]] = m[2].trim();
+      return map;
+    };
+    const glass = decls(sel, false), glassOk = decls(sel, true), darkHex = decls(":root", false), darkOk = decls(":root", true);
+    assert.ok(Object.keys(glass).length > 0 && Object.keys(glassOk).length > 0, `index.css: 缺 ${sel} 语义色锁定块(hex 层 ${Object.keys(glass).length} 条 / oklch 层 ${Object.keys(glassOk).length} 条)`);
+    for (const t of ["brand", "brand-dark", "brand-light", "accent", "accent-dark", "gold", "gold-dark", "review", "warning", "exam"]) {
+      assert.equal(glass[`--${t}-rgb`], darkHex[`--${t}-rgb`], `${sel}(hex 层): --${t}-rgb 应等于 :root 的暗色档`);
+      assert.equal(glassOk[`--${t}`], darkOk[`--${t}`], `${sel}(oklch 层): --${t} 应等于 :root 的暗色档`);
+    }
+    // 逐条对账(上面只抽查十个 -rgb / 原值):glow / ring / tint 这类带透明度的 hex 最容易手抄错一位
+    // (首版就把 --exam-ring 抄成 …2E,是 verify-theme 的双层同步断言抓到的)。
+    for (const [name, g, ref] of [["hex", glass, darkHex], ["oklch", glassOk, darkOk]]) {
+      for (const [k, v] of Object.entries(g)) {
+        assert.ok(ref[k] !== undefined, `${sel}(${name} 层): ${k} 在 :root 里没有对应定义`);
+        assert.equal(v.toLowerCase(), String(ref[k]).toLowerCase(), `${sel}(${name} 层): ${k} 应与 :root 逐字相等(${v} ≠ ${ref[k]})`);
+      }
+    }
+    // 锁回去之后,深玻璃上(取检测器实测的三种玻璃底色)的文字都要过线
+    const num = (s) => s.split(/\s+/).map(Number);
+    for (const bgHex of ["12220D", "2C1509", "141A26"]) {
+      for (const t of ["brand", "brand-dark", "review", "accent", "gold"]) {
+        const c = contrast(num(glass[`--${t}-rgb`]), hex(bgHex));
+        assert.ok(c >= AA, `左栏玻璃(${bgHex})上的 ${t} 文字 ${c.toFixed(2)}:1,应 ≥4.5`);
+      }
+    }
+    const rail = code(join(RENDERER, "components/MapRail.tsx"));
+    const top = rail.slice(rail.indexOf('data-testid="map-rail-topbar"') - 400, rail.indexOf('data-testid="map-rail-topbar"'));
+    assert.ok(/rail-glass/.test(top), "MapRail.tsx: 顶部悬浮条(tab 胶囊 + 标题 / 进度 / 复习药丸,两种主题都是深色玻璃)没有挂 .rail-glass");
+    const search = code(join(RENDERER, "components/CourseSearchPanel.tsx"));
+    assert.ok(/rail-glass/.test(search.slice(search.indexOf("return ("), search.indexOf("return (") + 900)), "CourseSearchPanel.tsx: 搜索面板根节点(深色玻璃覆盖层)没有挂 .rail-glass");
+  });
+
+  test("T19 检测器复测后残留的三处(浅色 T1)+ 冻结枚数(暗色):右栏标签角标 / 标题栏 A-·A+ 的调色板色 / 浅色 review 当文字 / 暗色冻结枚数的透明度", () => {
+    // ① 右栏标签上的数量角标:未选中「ink/10 底 + ink-faint」浅色 4.2 / 暗色 3.0;选中「brand/30 底 + brand」4.1 / 3.7
+    const nb = code(join(RENDERER, "components/NotebookPanel.tsx"));
+    assert.ok(nb.includes('active ? "bg-brand/15 text-brand" : "bg-ink/10 text-ink"'), "NotebookPanel.tsx: 标签数量角标应为 选中「brand/15 底 + brand 字」/ 未选中「ink/10 底 + ink 字」(此前 ink-faint 字与 brand/30 底都不过线)");
+    const barL = blend(light["--ink"], hex("FFFFFF"), 0.08), barD = blend(dark["--ink"], dark["--surface-2"], 0.08);
+    for (const [name, fg, bg] of [
+      ["浅色 选中角标", light["--brand-dark"], blend(light["--brand"], barL, 0.15)],
+      ["暗色 选中角标", dark["--brand"], blend(dark["--brand"], barD, 0.15)],
+      ["浅色 未选中角标", light["--ink"], blend(light["--ink"], barL, 0.1)],
+      ["暗色 未选中角标", dark["--ink"], blend(dark["--ink"], barD, 0.1)],
+    ]) assert.ok(contrast(fg, bg) >= AA, `${name} ${contrast(fg, bg).toFixed(2)}:1,应 ≥4.5`);
+    // ② 标题栏 A-/A+ 是仅有的几处直接吃 Tailwind neutral 调色板的文字(#737373 在浅色下 4.46)
+    const app = code(join(RENDERER, "App.tsx"));
+    for (const id of ['data-testid="font-smaller"', 'data-testid="font-larger"']) {
+      const at = app.indexOf(id);
+      assert.ok(at >= 0, `App.tsx: 缺 ${id}`);
+      const tag = enclosingOpenTag(app, at);
+      assert.ok(!/text-neutral-\d+/.test(tag), `App.tsx: ${id} 还在用 text-neutral-*(调色板色,不走令牌;浅色下 4.46:1)`);
+      assert.ok(/\btext-ink-muted\b/.test(tag), `App.tsx: ${id} 应用 text-ink-muted`);
+    }
+    // ③ 浅色 review 当文字落在自己的 10% 色底上(标题栏连胜数字):L 0.55 时 4.25
+    const c = contrast(light["--review"], blend(light["--review"], light["--surface-1"], 0.1));
+    assert.ok(c >= AA, `浅色 review 文字在自己的 10% 色底上 ${c.toFixed(2)}:1,应 ≥4.5(应降到 oklch L 0.50)`);
+    // ④ 暗色标题栏「连胜冻结」枚数曾写成 text-review/80:名义 4.56:1,小号粗体数字的抗锯齿把像素对比拉到 4.2
+    //    (检测器 2026-12-19 复测)。文字不加透明度。
+    const fz = app.indexOf("{streak.freezeCount}");
+    assert.ok(fz >= 0, "App.tsx: 缺 {streak.freezeCount}");
+    const fzTag = enclosingOpenTag(app, fz);
+    assert.ok(!/text-review\/\d+/.test(fzTag) && /\btext-review\b/.test(fzTag), `App.tsx: 冻结枚数应为不透明 text-review(当前 ${/className="([^"]*)"/.exec(fzTag)?.[1] ?? "?"})`);
+    const fzC = contrast(dark["--review"], dark["--surface-1"]);
+    assert.ok(fzC >= AA + 1, `暗色 review 文字在标题栏底上 ${fzC.toFixed(2)}:1,应 ≥5.5(留出小号数字的像素余量)`);
+  });
+
+  test("T19 批次 3a 的真 GUI 断言在场(胶囊落点 / 右栏标题去重 / 浅色主题文字对比度)", () => {
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    for (const m of [
+      "ui-polish: toast is centred on the chat pane and lands below both top rows",
+      "ui-polish: notebook panel drops the kicker and hides its own title only when the lesson opens with the same heading",
+      "ui-polish: light-theme text that failed WCAG AA now clears 4.5:1 (inactive thread tab, composer placeholder, rail tab on dark glass)",
     ]) assert.ok(ui.includes(m), `ui-test.ts: 缺「${m}」`);
   });
 }

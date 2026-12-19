@@ -2008,8 +2008,21 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         // 触屏没有 hover:靠 pointer-coarse:opacity-100 常显的两个控件(会话齿轮 / 代码块复制)在粗指针下必须真的可见
         var gearEl = document.querySelector('[data-testid^="thread-gear-"]');
         var copyEl = document.querySelector('[data-testid="md-copy"]');
+        // 标签条溢出(「+」钉在行右端)时:它右缘到行右缘之间只许是行自己的底,不许露出被裁断的标签文字
+        // (420 宽实测露 13px:行的右留白留在滚动容器内,那一带照样滚着标签)。
+        var rowEl = document.querySelector('[data-testid="thread-switcher"]');
+        var plusEl = document.querySelector('[data-testid="thread-new"]');
+        var sliverRight = null;
+        if (rowEl && plusEl) {
+          var rb = rowEl.getBoundingClientRect(), pb = plusEl.getBoundingClientRect();
+          if (pb.right < rb.right - 1.5) {
+            var under = document.elementFromPoint((pb.right + rb.right) / 2, pb.top + pb.height / 2);
+            sliverRight = !!under && !!(under.closest && under.closest('[role="tab"]'));
+          }
+        }
         return { coarse: matchMedia("(pointer: coarse)").matches, hoverNone: matchMedia("(hover: none)").matches,
                  innerWidth: window.innerWidth,
+                 sliverRight: sliverRight,
                  // 标签条宽度:命中区不得把它撑宽(撑宽会把条尾的「+」滚出可视区——实测踩过)。粗指针下每个标签
                  // 允许 +2.55px(齿轮净空的右衬 0.5rem → 0.65rem);出问题的那一版是每个 +27px
                  stripW: list ? Math.round(list.getBoundingClientRect().width * 10) / 10 : null,
@@ -2102,6 +2115,8 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
       // 「+」两个 44px 命中区留中心距)——折成 3px/标签 + 11.5px;盒子长到 44 的回归(27px/标签)仍远超阈值
       stripInflated: coarse.stripW != null && (coarse.stripW - fine.stripW > 3 * coarse.tabCount + 11.5 || coarse.stripW < fine.stripW - 0.5),
       newThreadLost: !!fine.targets?.["thread-new"] && !fine.targets["thread-new"].covered && !!coarse.targets?.["thread-new"]?.covered,
+      // 「+」钉住时右侧露出被裁断的标签文字(true = 露了;null = 标签条没溢出,「+」在自然位置,无从比较)
+      sliverRight: coarse.sliverRight ?? null,
       // 粗指针下「触屏常显」的控件不可见(pointer-coarse 变体失效时齿轮有 44 命中区却看不见)
       hiddenOnTouch: [
         ...(coarse.gearOpacity != null && coarse.gearOpacity !== "1" ? ["thread-gear"] : []),
@@ -2115,7 +2130,7 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
       ok: coarseRes.error === undefined && !coarseRes.setup?.error && fine.coarse === false && after.coarse === false && coarse.coarse === true && coarse.hoverNone === true &&
         measurable.length >= 6 && detail.under44.length === 0 && detail.glyphChanged.length === 0 && detail.hitBoxChanged.length === 0 &&
         detail.boxShrank.length === 0 && detail.notRestored.length === 0 && after.innerWidth === fine.innerWidth &&
-        detail.stripInflated === false && detail.newThreadLost === false && detail.hiddenOnTouch.length === 0 && coarse.gearOpacity === "1" && fine.stripW != null,
+        detail.stripInflated === false && detail.newThreadLost === false && detail.sliverRight !== true && detail.hiddenOnTouch.length === 0 && coarse.gearOpacity === "1" && fine.stripW != null,
       detail,
     });
   }
@@ -2162,6 +2177,240 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         typeof b.composerBottom === "number" && typeof n.composerBottom === "number" &&
         Math.abs((b.composerBottom - n.composerBottom) - 34) <= 1 && JSON.stringify(c) === JSON.stringify(b),
       detail: g,
+    });
+  }
+
+  // ── ui-polish 批次 3a:胶囊落点 / 右栏标题去重 / 浅色主题文字对比度 ───────────────────
+  {
+    type Bag = Record<string, any>;
+    // 先清掉在场的胶囊(选课 / 选节点会弹「待复习」提醒),保证下面量到的是本次触发的那一条
+    await jsTimeout(win.webContents, `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        for (var i = 0; i < 10; i++) {
+          var closes = document.querySelectorAll('[data-testid^="toast-"] button[aria-label]');
+          if (!closes.length) break;
+          for (var k = 0; k < closes.length; k++) closes[k].click();
+          await sleep(450);
+        }
+        return true;
+      })()
+    `, 15_000).catch(() => false);
+
+    // ① 点「新建会话 +」触发一条真实 toast:量它与两条顶部行的交集、与中栏的中心偏差;
+    //    顺手开一次设置抽屉比 z 层级(胶囊必须仍在抽屉之上)。建出来的会话在 ③ 之后删掉。
+    const toastProbe = await jsTimeout(win.webContents, `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var out = { innerWidth: window.innerWidth };
+        try {
+          var plus = document.querySelector('[data-testid="thread-new"]');
+          if (!plus) { out.error = "no thread-new"; return out; }
+          plus.click();
+          var toast = null;
+          for (var i = 0; i < 20 && !toast; i++) { await sleep(100); toast = document.querySelector('[data-testid^="toast-"]:not([data-testid^="toast-action-"])'); }
+          if (!toast) { out.error = "no toast after thread-new"; return out; }
+          await sleep(400);
+          var r = function(el) { if (!el) return null; var b = el.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+          var inter = function(a, b) { return !!a && !!b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b; };
+          var n = function(v) { return v == null ? null : Math.round(v * 10) / 10; };
+          var chat = document.querySelector('[data-testid="chat-panel"]');
+          var thrRow = document.querySelector('[data-testid="thread-switcher"]');
+          var nbTabs = document.querySelector('[data-testid="notebook-tabs"]');
+          var tr = r(toast), cr = r(chat), thr = r(thrRow), nbr = r(nbTabs);
+          out.tier = window.innerWidth >= 1240 ? "T1" : window.innerWidth >= 920 ? "T2" : "T3";
+          out.toast = tr && { top: n(tr.t), h: n(tr.h) };
+          out.chatCenter = cr ? n(cr.l + cr.w / 2) : null;
+          out.toastCenter = tr ? n(tr.l + tr.w / 2) : null;
+          out.threadRowBottom = thr ? n(thr.b) : null;
+          out.notebookTabs = nbr ? { present: nbr.w > 0, bottom: n(nbr.b) } : null;
+          out.overlapsThreadRow = inter(tr, thr);
+          out.overlapsNotebookTabs = inter(tr, nbr);
+          out.toastZ = getComputedStyle(toast.parentElement).zIndex;
+          // 胶囊存活期间布局自己变了(切走 / 切回左栏 → 中栏整体平移):胶囊必须跟着重新落位。
+          // 改前只在窗口 resize / 按键 / 指针按下时重量,面板自身的布局变化不触发——T2 实测胶囊停在
+          // 上一次的位置,压在右栏标签栏上(切栏的那次指针按下发生在布局变化之前)。
+          var tog = document.querySelector('[data-testid="layout-toggle-left"]');
+          if (tog) {
+            tog.click();
+            await sleep(450);
+            var tr2 = r(toast), cr2 = r(chat), nbr2 = r(nbTabs);
+            out.afterToggle = {
+              toastAlive: !!tr2 && tr2.w > 0,
+              toastCenter: tr2 ? n(tr2.l + tr2.w / 2) : null,
+              chatCenter: cr2 ? n(cr2.l + cr2.w / 2) : null,
+              overlapsThreadRow: inter(tr2, r(thrRow)),
+              overlapsNotebookTabs: inter(tr2, nbr2),
+              notebookTabsBottom: nbr2 && nbr2.w > 0 ? n(nbr2.b) : null,
+              toastTop: tr2 ? n(tr2.t) : null,
+            };
+            tog.click();
+            await sleep(450);
+          }
+          var gear = document.querySelector('[data-testid="header-settings"]');
+          if (gear) {
+            gear.click();
+            await sleep(400);
+            var drawer = document.querySelector('[data-testid="settings-drawer"]');
+            out.drawerZ = drawer ? getComputedStyle(drawer).zIndex : null;
+            var close = document.querySelector('[data-testid="settings-close"]');
+            if (close) { close.click(); await sleep(300); }
+          }
+          out.toastStillOnScreen = !!document.querySelector('[data-testid^="toast-"]:not([data-testid^="toast-action-"])');
+          var active = document.querySelector('[data-testid="thread-switcher"] [role="tab"][aria-selected="true"]');
+          out.createdId = active ? active.getAttribute("data-thread-id") : null;
+          return out;
+        } catch (e) { out.error = String(e); return out; }
+      })()
+    `, 20_000) ?? {};
+    const tp: Bag = toastProbe;
+
+    // ② 浅色主题下的三处文字(真实计算样式,WCAG 相对亮度):未选中的会话标签 / 输入框占位符 /
+    //    左栏「课程地图」标签。②要趁 ① 建的会话还在(有两个标签才有「未选中」的那个)。
+    const contrastProbe = await jsTimeout(win.webContents, `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var out = {};
+        var html = document.documentElement;
+        var orig = html.className;
+        try {
+          var toRgb = function(c) { var m = /rgba?\\(([^)]+)\\)/.exec(c || ""); if (!m) return null; var p = m[1].split(/[ ,\\/]+/).filter(Boolean).map(parseFloat); return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
+          var lin = function(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+          var lum = function(rgb) { return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]); };
+          var ratio = function(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+          var over = function(fg, bg) { return fg.rgb.map(function(c, i) { return fg.a * c + (1 - fg.a) * bg[i]; }); };
+          var r2 = function(v) { return Math.round(v * 100) / 100; };
+          html.classList.remove("dark"); html.classList.add("light");
+          await sleep(350);
+          var pane = document.querySelector('[data-testid="chat-panel"]');
+          var paneBg = pane ? toRgb(getComputedStyle(pane).backgroundColor) : null;
+          var tab = document.querySelector('[data-testid="thread-switcher"] [role="tab"][aria-selected="false"]');
+          var row = document.querySelector('[data-testid="thread-switcher"] > div');
+          if (tab && row && paneBg) {
+            var rowBg = toRgb(getComputedStyle(row).backgroundColor);
+            var base = rowBg && rowBg.a > 0 ? over(rowBg, paneBg.rgb) : paneBg.rgb;
+            var op = parseFloat(getComputedStyle(row).opacity);
+            out.threadTab = r2(ratio(over({ rgb: toRgb(getComputedStyle(tab).color).rgb, a: op }, base), base));
+            out.threadTabOpacity = op;
+          }
+          var ta = document.querySelector('[data-testid="composer-card"] textarea');
+          if (ta && paneBg) {
+            var cardBg = over(toRgb(getComputedStyle(ta.closest('[data-testid="composer-card"]')).backgroundColor), paneBg.rgb);
+            var ph = toRgb(getComputedStyle(ta, "::placeholder").color);
+            out.placeholder = r2(ratio(over(ph, cardBg), cardBg));
+          }
+          var mt = document.querySelector('[data-testid="map-tab-map"]');
+          if (mt) { var mc = toRgb(getComputedStyle(mt).color); out.mapTabRgb = mc ? mc.rgb : null; }
+        } catch (e) { out.error = String(e); } finally { html.className = orig; }
+        return out;
+      })()
+    `, 15_000) ?? {};
+    const cp: Bag = contrastProbe;
+    const mtRgb: number[] | null = Array.isArray(cp.mapTabRgb) ? cp.mapTabRgb : null;
+
+    // 清场:删掉 ① 建的会话(接口直删,不走菜单——菜单会再弹一条胶囊)
+    const createdDeleted = tp.createdId
+      ? await jsTimeout(win.webContents, `window.api.threadDelete(${JSON.stringify(tp.createdId as string)}).then(function() { return true; }).catch(function() { return false; })`, 10_000).catch(() => false)
+      : false;
+
+    results.push({
+      name: "ui-polish: toast is centred on the chat pane and lands below both top rows (never over the thread tabs or the notebook tab bar), still above drawers",
+      ok: tp.error === undefined && tp.tier === "T1" && typeof tp.toastCenter === "number" && typeof tp.chatCenter === "number" &&
+        Math.abs(tp.toastCenter - tp.chatCenter) <= 2 &&
+        tp.overlapsThreadRow === false && tp.overlapsNotebookTabs === false &&
+        typeof tp.toast?.top === "number" && (tp.threadRowBottom == null || tp.toast.top >= tp.threadRowBottom) &&
+        (tp.notebookTabs == null || !tp.notebookTabs.present || tp.toast.top >= tp.notebookTabs.bottom) &&
+        Number(tp.toastZ) > Number(tp.drawerZ) && createdDeleted === true &&
+        // 布局变化后跟着重新落位(且中栏真的动了——没动就是这半截空转)
+        tp.afterToggle?.toastAlive === true && typeof tp.afterToggle.chatCenter === "number" &&
+        Math.abs(tp.afterToggle.chatCenter - tp.chatCenter) > 40 &&
+        typeof tp.afterToggle.toastCenter === "number" && Math.abs(tp.afterToggle.toastCenter - tp.afterToggle.chatCenter) <= 2 &&
+        tp.afterToggle.overlapsThreadRow === false && tp.afterToggle.overlapsNotebookTabs === false &&
+        (tp.afterToggle.notebookTabsBottom == null || tp.afterToggle.toastTop >= tp.afterToggle.notebookTabsBottom),
+      detail: { ...tp, createdDeleted },
+    });
+    results.push({
+      name: "ui-polish: light-theme text that failed WCAG AA now clears 4.5:1 (inactive thread tab, composer placeholder, rail tab on dark glass)",
+      ok: cp.error === undefined && typeof cp.threadTab === "number" && cp.threadTab >= 4.5 &&
+        typeof cp.placeholder === "number" && cp.placeholder >= 4.5 &&
+        mtRgb != null && mtRgb.length === 3 && mtRgb[1] >= 160 && mtRgb[0] <= 88,
+      detail: cp,
+    });
+
+    // ③ 右栏标题去重:面板标题只在「课文首个标题与它同文」时视觉隐藏,kicker 一律不再渲染。
+    //    同文分支用第一颗可学球(种子里解锁的课时都以「# 课时标题」开头)。异文分支没有天然样本(锁住的球点不动),
+    //    借 T-MATH 同款手法:临时把这一课的正文换成「以另一个标题开头的课文」,切走再切回;跑完恢复原正文并再切
+    //    一次。三次读数 = 同文 → 异文 → 恢复后同文(第三次同时证明现场清理干净,界面回到原正文)。
+    const dedupJs = `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var out = {};
+        var norm = function(s) { return String(s || "").replace(/\\s+/g, " ").trim().toLowerCase(); };
+        try {
+          var balls = Array.prototype.slice.call(document.querySelectorAll('button[data-testid^="map-node-"]:enabled'))
+            .filter(function(b){ return !/exam/.test(b.getAttribute('data-testid') || ''); });
+          if (balls.length < 2) { out.error = "need 2 enabled lesson balls"; return out; }
+          balls[1].click(); await sleep(450);
+          balls[0].click();
+          var titleEl = null, first = null;
+          for (var k = 0; k < 30; k++) {
+            await sleep(150);
+            titleEl = document.querySelector('[data-testid="node-content-title"]');
+            var prose = document.querySelector('[data-testid="notebook-panel"] .prose');
+            var blocks = prose ? prose.children : [];
+            if (titleEl && titleEl.textContent && blocks.length) { first = /^H[1-6]$/.test(blocks[0].tagName) ? blocks[0] : null; break; }
+          }
+          if (!titleEl) { out.error = "no-title"; return out; }
+          await sleep(300);
+          var tb = titleEl.getBoundingClientRect();
+          var fb = first ? first.getBoundingClientRect() : null;
+          var wrap = titleEl.parentElement;
+          var prev = wrap ? wrap.previousElementSibling : null;
+          out.title = norm(titleEl.textContent);
+          out.firstHeading = first ? norm(first.textContent) : null;
+          out.domDup = !!(first && out.firstHeading === out.title);
+          out.titleRect = [Math.round(tb.width * 10) / 10, Math.round(tb.height * 10) / 10];
+          out.titleHidden = tb.width <= 2 && tb.height <= 2;
+          out.firstHeadingVisible = first ? (fb.width > 20 && fb.height > 10) : null;
+          out.kicker = prev && /uppercase/.test(String(prev.className)) ? norm(prev.textContent) : null;
+        } catch (e) { out.error = String(e); }
+        return out;
+      })()
+    `;
+    const dedupReads: Bag[] = [];
+    let dedupError: string | undefined;
+    try {
+      const firstBallId = await jsTimeout(win.webContents, `
+        (function(){ var b = Array.prototype.filter.call(document.querySelectorAll('button[data-testid^="map-node-"]:enabled'), function(b){ return !/exam/.test(b.getAttribute('data-testid') || ''); })[0];
+          return b ? (b.getAttribute('data-testid') || '').replace('map-node-', '') : null; })()
+      `) as string | null;
+      const row = firstBallId
+        ? getDb().select({ id: contentNodes.id, content: contentNodes.content }).from(contentNodes)
+            .where(and(eq(contentNodes.courseId, "seed-lookatstudy-guide"), like_(contentNodes.id, `${firstBallId}%`))).all()[0]
+        : undefined;
+      if (!row) dedupError = "node unresolved";
+      else {
+        const orig = row.content ?? "";
+        dedupReads.push((await jsTimeout(win.webContents, dedupJs, 45_000)) ?? {});
+        getDb().update(contentNodes).set({ content: "# 这段课文从另一个小节讲起\n\n正文第一段。\n\n## 小节" }).where(eq(contentNodes.id, row.id)).run();
+        markDirty();
+        try { dedupReads.push((await jsTimeout(win.webContents, dedupJs, 45_000)) ?? {}); }
+        finally {
+          getDb().update(contentNodes).set({ content: orig }).where(eq(contentNodes.id, row.id)).run();
+          markDirty();
+          dedupReads.push((await jsTimeout(win.webContents, dedupJs, 45_000)) ?? {});
+        }
+      }
+    } catch (e) { dedupError = String(e); }
+    const [sameCase = {}, distinctCase = {}, restoredCase = {}] = dedupReads;
+    const dedupCaseOk = (c: Bag, dup: boolean) =>
+      c.error === undefined && c.kicker === null && c.titleHidden === dup && (c.firstHeadingVisible ?? true) !== false;
+    results.push({
+      name: "ui-polish: notebook panel drops the kicker and hides its own title only when the lesson opens with the same heading",
+      ok: dedupError === undefined && dedupCaseOk(sameCase, true) && sameCase.domDup === true &&
+        dedupCaseOk(distinctCase, false) && distinctCase.domDup === false &&
+        dedupCaseOk(restoredCase, true) && restoredCase.domDup === true,
+      detail: { error: dedupError, same: sameCase, distinct: distinctCase, restored: restoredCase },
     });
   }
 

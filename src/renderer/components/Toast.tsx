@@ -1,5 +1,5 @@
 /**
- * Toast —— 通知胶囊,定位在标题栏下方居中。
+ * Toast —— 通知胶囊,居中于对话栏、落在顶部各行之下(位置由 lib/toast-anchor 纯函数定)。
  *
  * 严重度变体(success/error/warning/info/default)通过语义色图标传达,
  * 不用 border-left 色条(设计系统禁令:side-stripe)。rounded-full 胶囊形 +
@@ -14,9 +14,10 @@
  * 默认 duration 4000ms(undo 类 5000ms);error 类默认 6000ms(用户要时间看清)。
  * reduced-motion 全局降级(见 index.css @media block)。
  */
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useLayoutEffect, type ReactNode } from "react";
 import { X, CheckCircle2, AlertCircle, AlertTriangle, Info } from "lucide-react";
 import { useLang } from "../lib/i18n.js";
+import { toastAnchor, type AnchorRect, type ToastAnchor, type ToastAnchorInput } from "../lib/toast-anchor.js";
 
 export type ToastSeverity = "default" | "success" | "error" | "warning" | "info";
 
@@ -64,8 +65,46 @@ const SEVERITY_ICON: Record<ToastSeverity, ReactNode> = {
   info: <Info className="w-4 h-4 text-accent shrink-0" />,
 };
 
+/** 从真实 DOM 量出锚点输入:中栏 + 顶部三行(标题栏 / 会话标签行 / 右栏笔记标签栏) */
+function measureAnchorInput(): ToastAnchorInput {
+  const rect = (sel: string): AnchorRect | null => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  };
+  return {
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    chat: rect('[data-testid="chat-panel"]'),
+    rows: [".app-header", '[data-testid="thread-switcher"]', '[data-testid="notebook-tabs"]']
+      .map(rect)
+      .filter((r): r is AnchorRect => r !== null),
+  };
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  // 胶囊落点:出现时量一次;在场期间逐帧跟着重量。布局自己变了没有事件可听——切走 / 切回左栏、拖栏宽、
+  // 单栏切屏都是面板自己的事(切栏的那次指针按下还发生在布局变化之前);只在 resize / 按键 / 指针按下时
+  // 重量的话,胶囊会停在原位压住右栏标签栏(T2 实测)。读数不变就不触发重渲染;胶囊寿命 4–6 秒。
+  const [anchor, setAnchor] = useState<ToastAnchor>({ left: 0, top: 0, mode: "viewport" });
+  const visible = toasts.length > 0;
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const recompute = () =>
+      setAnchor((prev) => {
+        const next = toastAnchor(measureAnchorInput());
+        return prev.left === next.left && prev.top === next.top && prev.mode === next.mode ? prev : next;
+      });
+    recompute();
+    let raf = 0;
+    const tick = () => {
+      recompute();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
 
   // 真正从 state 移除(退场动画结束后调)
   const removeItem = useCallback((id: number) => {
@@ -90,10 +129,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ show }}>
       {children}
-      {/* Toast 容器:底部居中,pointer-events-none 让容器不挡交互,子项 auto。
+      {/* Toast 容器:居中于中栏、落在顶部各行之下(锚点见 lib/toast-anchor)。此前钉在视口顶部居中,
+          任何三栏宽度下都压住右栏标签栏与会话标签行。pointer-events-none 让容器不挡交互,子项 auto;
+          z-[100] 在抽屉(z-50)与确认卡之上。
           aria-live=polite:新 toast 到达时屏幕阅读器播报(不打断当前任务)。 */}
       <div
-        className="fixed top-14 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none"
+        className="fixed z-[100] flex flex-col items-center gap-2 pointer-events-none"
+        style={{ left: anchor.left, top: anchor.top, transform: "translateX(-50%)" }}
         role="region"
         aria-live="polite"
         aria-label="Notifications"

@@ -260,6 +260,32 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     console.error("[lookatstudy] ui-test diagram seed failed:", e);
   }
 
+  // ui-polish 批次 3b:再种一张远宽于卡片的图卡(图卡默认适屏 / 工具钮触屏命中区两条断言的载体)。
+  // 三条并行链,最长路径 7 个节点——ELK 无论怎么排,自然宽度都远超右栏笔记区的卡片宽。
+  // 画布按课程整体加载(切节点不重拉),所以必须在装载前种好,不能跑测到一半改库。
+  try {
+    const chain = (p: string) => Array.from({ length: 7 }, (_, i) => `${p}${i + 1}["${p}${i + 1} 步骤说明"]`).join(" --> ");
+    getDb()
+      .insert(canvasItems)
+      .values({
+        id: "ui-diagram-wide",
+        nodeId: "guide-les-1-1",
+        courseId: "seed-lookatstudy-guide",
+        artifactType: "diagram",
+        title: "UI test wide flowchart",
+        data: JSON.stringify({
+          artifactType: "diagram",
+          title: "UI test wide flowchart",
+          mermaid: ["flowchart LR", chain("A"), chain("B"), chain("C")].join("\n  "),
+          diagramType: "flowchart",
+        }),
+      })
+      .onConflictDoNothing()
+      .run();
+  } catch (e) {
+    console.error("[lookatstudy] ui-test wide diagram seed failed:", e);
+  }
+
   // 加载构建产物（不依赖 vite dev server，CI 友好）
   // v0.11 三档布局:ui-test 断言主体跑在 T1(三栏)——窗口默认 800 落在 T3 单栏,
   // 先拉宽再加载(渲染层初始化即测得 1280);末尾有专门的跨档行为测试。
@@ -2300,7 +2326,17 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
             out.placeholder = r2(ratio(over(ph, cardBg), cardBg));
           }
           var mt = document.querySelector('[data-testid="map-tab-map"]');
-          if (mt) { var mc = toRgb(getComputedStyle(mt).color); out.mapTabRgb = mc ? mc.rgb : null; }
+          if (mt) {
+            var mc = toRgb(getComputedStyle(mt).color); out.mapTabRgb = mc ? mc.rgb : null;
+            // 文字色必须等于玻璃作用域里的亮 brand(--brand-rgb):浅色的 text-brand 覆盖(读 brand-dark)落到深玻璃上
+            // 只有 4.4:1。对比度按「亮 brand 字压在自己的 20% 色底上」算,玻璃底取浅色下实测的 14 21 13
+            // (玻璃是半透明 + 背景模糊,计算样式拿不到真实底色)。
+            var brandRgb = getComputedStyle(mt).getPropertyValue("--brand-rgb").trim().split(/\\s+/).map(parseFloat);
+            out.mapTabBrandRgb = brandRgb;
+            out.mapTabMatchesGlassBrand = !!mc && brandRgb.length === 3 && brandRgb.every(function(v) { return !isNaN(v); }) &&
+              mc.rgb.every(function(v, i) { return Math.abs(v - brandRgb[i]) <= 1; });
+            out.mapTabContrast = mc && out.mapTabMatchesGlassBrand ? r2(ratio(mc.rgb, mc.rgb.map(function(v, i) { return v * 0.2 + [14, 21, 13][i] * 0.8; }))) : null;
+          }
         } catch (e) { out.error = String(e); } finally { html.className = orig; }
         return out;
       })()
@@ -2333,7 +2369,9 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
       name: "ui-polish: light-theme text that failed WCAG AA now clears 4.5:1 (inactive thread tab, composer placeholder, rail tab on dark glass)",
       ok: cp.error === undefined && typeof cp.threadTab === "number" && cp.threadTab >= 4.5 &&
         typeof cp.placeholder === "number" && cp.placeholder >= 4.5 &&
-        mtRgb != null && mtRgb.length === 3 && mtRgb[1] >= 160 && mtRgb[0] <= 88,
+        mtRgb != null && mtRgb.length === 3 && mtRgb[1] >= 160 && mtRgb[0] <= 88 &&
+        // 左栏玻璃上的选中标签:读玻璃作用域的亮 brand,名义对比 ≥4.5(此前只卡 RGB 范围,4.4:1 也能过)
+        cp.mapTabMatchesGlassBrand === true && typeof cp.mapTabContrast === "number" && cp.mapTabContrast >= 4.5,
       detail: cp,
     });
 
@@ -2411,6 +2449,351 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         dedupCaseOk(distinctCase, false) && distinctCase.domDup === false &&
         dedupCaseOk(restoredCase, true) && restoredCase.domDup === true,
       detail: { error: dedupError, same: sameCase, distinct: distinctCase, restored: restoredCase },
+    });
+  }
+
+  // ── ui-polish 批次 3b:图卡默认适屏 / 图卡工具钮触屏命中区(可见盒子不变)──────────────
+  // 载体是播种阶段种下的第二张图卡「UI test wide flowchart」(三条并行链,最长路径 7 个节点,ELK 无论
+  // 怎么排都远宽于卡片)。画布按课程整体加载(切节点不重拉),所以不能跑测到一半改库,只能在播种时种好。
+  // 笔记 tab 的理解区默认折叠(grid-template-rows: 0fr,内容在 DOM 里但被裁)——量命中区必须先展开。
+  // 读数:首渲 → 点放大 → 点复位 → 再等一会儿(适屏值稳定)。然后开/关触屏模拟量同一排工具钮:
+  // 可见盒子必须一个像素不变,命中区靠伪元素外扩到 44。跑完收回理解区、回讲解 tab(现场卫生)。
+  {
+    type Bag = Record<string, any>;
+    const openJs = `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var tabs = document.querySelectorAll('[data-testid="notebook-tabs"] button');
+        if (!(tabs.length > 1)) return { error: "no notebook tabs" };
+        tabs[1].click();
+        var zone = null;
+        for (var i = 0; i < 40 && !zone; i++) { await sleep(150); zone = document.querySelector('[data-testid="zone-understand-toggle"]'); }
+        if (!zone) return { error: "no understand zone" };
+        if (zone.getAttribute('aria-expanded') !== 'true') zone.click();
+        var svg = null;
+        for (var j = 0; j < 80; j++) {
+          await sleep(250);
+          var cards = document.querySelectorAll('[data-testid="notebook-panel"] [data-testid="artifact-mermaid"]');
+          for (var k = 0; k < cards.length; k++) {
+            var h = cards[k].querySelector('h3');
+            if (h && h.textContent === 'UI test wide flowchart') svg = cards[k].querySelector('[data-testid="mermaid-svg"] svg');
+          }
+          if (svg) break;
+        }
+        if (!svg) return { error: "wide diagram not rendered" };
+        await sleep(700); // 折叠展开的 200ms 过渡走完
+        return { expandedByTest: zone.getAttribute('aria-expanded') };
+      })()
+    `;
+    // 所有读数限定在那张宽图卡里(理解区里还有播种的另一张小图卡)
+    const fitJs = `
+      (function() {
+        var card = null;
+        var cards = document.querySelectorAll('[data-testid="notebook-panel"] [data-testid="artifact-mermaid"]');
+        for (var i = 0; i < cards.length; i++) { var h = cards[i].querySelector('h3'); if (h && h.textContent === 'UI test wide flowchart') card = cards[i]; }
+        var area = card ? card.querySelector('[data-testid="mermaid-render-area"]') : null;
+        var svg = area ? area.querySelector('[data-testid="mermaid-svg"] svg') : null;
+        var label = card ? card.querySelector('[data-testid="mermaid-zoom-reset"]') : null;
+        if (!area || !svg || !label) return { error: "diagram gone" };
+        var cs = getComputedStyle(area);
+        var b = svg.getBoundingClientRect();
+        var vb = svg.viewBox.baseVal;
+        return {
+          mode: area.getAttribute('data-zoom-mode'),
+          label: label.textContent,
+          clientW: area.clientWidth, scrollW: area.scrollWidth, clientH: area.clientHeight, scrollH: area.scrollHeight,
+          innerW: area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+          svgW: b.width, svgH: b.height, naturalW: vb.width, naturalH: vb.height,
+        };
+      })()
+    `;
+    const toolbarJs = `
+      (function() {
+        var ids = ["mermaid-zoom-out", "mermaid-zoom-reset", "mermaid-zoom-in", "mermaid-expand"];
+        var card = null;
+        var cards = document.querySelectorAll('[data-testid="notebook-panel"] [data-testid="artifact-mermaid"]');
+        for (var i = 0; i < cards.length; i++) { var h = cards[i].querySelector('h3'); if (h && h.textContent === 'UI test wide flowchart') card = cards[i]; }
+        if (!card) return { error: "wide card gone" };
+        card.scrollIntoView({ block: "center" });
+        var out = { buttons: {}, hit: {}, coarse: window.matchMedia("(pointer: coarse)").matches };
+        var els = {}, cx = {}, cy = {};
+        ids.forEach(function(id) {
+          var el = card.querySelector('[data-testid="' + id + '"]');
+          if (!el) return;
+          var b = el.getBoundingClientRect();
+          els[id] = el; cx[id] = b.left + b.width / 2; cy[id] = b.top + b.height / 2;
+          out.buttons[id] = { w: Math.round(b.width * 100) / 100, h: Math.round(b.height * 100) / 100, cx: cx[id], cy: cy[id] };
+        });
+        var owner = function(x, y) {
+          var e = document.elementFromPoint(x, y);
+          while (e && ids.every(function(id) { return els[id] !== e; })) e = e.parentElement;
+          if (!e) return null;
+          return ids.filter(function(id) { return els[id] === e; })[0] || null;
+        };
+        ids.forEach(function(id) {
+          if (!els[id]) return;
+          // 中心四向各 21px(合计 42,留 1px 给布局小数):外扩到 44 的命中区在这个半径内都归这个钮
+          out.hit[id] = { l: owner(cx[id] - 21, cy[id]), r: owner(cx[id] + 21, cy[id]), u: owner(cx[id], cy[id] - 21), d: owner(cx[id], cy[id] + 21) };
+        });
+        var probe = els["mermaid-zoom-reset"] ? document.elementFromPoint(cx["mermaid-zoom-reset"], cy["mermaid-zoom-reset"]) : null;
+        out.atResetCentre = probe ? (probe.tagName + "." + String(probe.className).slice(0, 40)) : null;
+        return out;
+      })()
+    `;
+    const wideClick = (testid: string) => `
+      (function(){
+        var cards = document.querySelectorAll('[data-testid="notebook-panel"] [data-testid="artifact-mermaid"]');
+        for (var i = 0; i < cards.length; i++) {
+          var h = cards[i].querySelector('h3');
+          if (h && h.textContent === 'UI test wide flowchart') { var b = cards[i].querySelector('[data-testid="${testid}"]'); if (b) b.click(); }
+        }
+      })()
+    `;
+    const closeJs = `
+      (function(){
+        var zone = document.querySelector('[data-testid="zone-understand-toggle"]');
+        if (zone && zone.getAttribute('aria-expanded') === 'true') zone.click();
+        var t = document.querySelectorAll('[data-testid="notebook-tabs"] button');
+        if (t.length && t[0]) t[0].click();
+      })()
+    `;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const f: Bag = {};
+    let fitErr: string | undefined;
+    let opened = false;
+    try {
+      const o: Bag = (await jsTimeout(win.webContents, openJs, 60_000)) ?? {};
+      if (o.error) throw new Error(String(o.error));
+      opened = true;
+      f.first = await jsTimeout(win.webContents, fitJs);
+      await jsTimeout(win.webContents, wideClick("mermaid-zoom-in"));
+      await pause(300);
+      f.zoomed = await jsTimeout(win.webContents, fitJs);
+      await jsTimeout(win.webContents, wideClick("mermaid-zoom-reset"));
+      await pause(300);
+      f.reset = await jsTimeout(win.webContents, fitJs);
+      await pause(900);
+      f.settled = await jsTimeout(win.webContents, fitJs);
+      const dbg = win.webContents.debugger;
+      try { dbg.attach("1-3"); } catch { /* 已 attach */ }
+      f.fine = await jsTimeout(win.webContents, toolbarJs);
+      try {
+        await dbg.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        await pause(450);
+        f.coarse = await jsTimeout(win.webContents, toolbarJs);
+      } finally {
+        try { await dbg.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: false }); } catch { /* 留给下一块 */ }
+      }
+      await pause(450);
+      f.restored = await jsTimeout(win.webContents, toolbarJs);
+    } catch (e) { fitErr = String(e); }
+    finally {
+      if (opened) await jsTimeout(win.webContents, closeJs).catch(() => {});
+    }
+    const n1: Bag = f.first ?? {}, z1: Bag = f.zoomed ?? {}, r1: Bag = f.reset ?? {}, s1: Bag = f.settled ?? {};
+    const pct = (x: Bag) => parseInt(String(x.label ?? ""), 10);
+    const fitOk = n1.naturalW > n1.innerW + 40 && n1.mode === "fit" && n1.scrollW <= n1.clientW + 1 &&
+      n1.svgW <= n1.innerW + 0.5 && n1.svgW >= n1.innerW - n1.naturalW * 0.01 - 1 &&
+      pct(n1) < 100 && pct(n1) === Math.round((n1.svgW / n1.naturalW) * 100) &&
+      z1.mode === "manual" && z1.svgW > n1.svgW + 10 && pct(z1) > pct(n1) &&
+      r1.mode === "fit" && Math.abs(r1.svgW - n1.svgW) < 0.5 && r1.label === n1.label &&
+      s1.label === n1.label && s1.scrollW === n1.scrollW;
+    results.push({
+      name: "ui-polish: a diagram wider than its card fits on first render (no horizontal scroll), still zoomable, reset returns to fit",
+      ok: fitErr === undefined && fitOk,
+      detail: { error: fitErr, first: n1, zoomed: z1, reset: r1, settled: s1 },
+    });
+    const ids = ["mermaid-zoom-out", "mermaid-zoom-reset", "mermaid-zoom-in", "mermaid-expand"];
+    const fine: Bag = f.fine ?? {}, coarse: Bag = f.coarse ?? {}, restored: Bag = f.restored ?? {};
+    const sameSize = (a: Bag, b: Bag) => ids.every((id) => a.buttons?.[id] && b.buttons?.[id] &&
+      Math.abs(a.buttons[id].w - b.buttons[id].w) < 0.02 && Math.abs(a.buttons[id].h - b.buttons[id].h) < 0.02);
+    const centreGap = (a: string, b: string) => (coarse.buttons?.[a] && coarse.buttons?.[b] ? coarse.buttons[b].cx - coarse.buttons[a].cx : 0);
+    const fullHit = ids.every((id) => coarse.hit?.[id] && ["l", "r", "u", "d"].every((k) => coarse.hit[id][k] === id));
+    const toolbarOk = fine.coarse === false && coarse.coarse === true && restored.coarse === false &&
+      sameSize(fine, coarse) && sameSize(fine, restored) && fullHit &&
+      centreGap("mermaid-zoom-out", "mermaid-zoom-reset") >= 44 && centreGap("mermaid-zoom-reset", "mermaid-zoom-in") >= 44 &&
+      centreGap("mermaid-zoom-in", "mermaid-expand") >= 44 &&
+      // 细指针下邻居只隔 4px、也没有外扩:右探针落在复位钮上、左探针落空(证明模拟开关真的翻转了命中区)
+      fine.hit?.["mermaid-zoom-out"]?.r === "mermaid-zoom-reset" && fine.hit?.["mermaid-zoom-out"]?.l !== "mermaid-zoom-out";
+    results.push({
+      name: "ui-polish: diagram toolbar buttons keep their visible size on touch screens while their hit area grows to 44",
+      ok: fitErr === undefined && toolbarOk,
+      detail: { error: fitErr, fine, coarse, restored },
+    });
+
+    // 复习抽屉层级:种子里有逾期项——到期区必须是抽屉里的主行动(品牌 3D 按钮、课名不截断、排在「交错复习」
+    // 之前),交错复习退为中性;每一行章节都有进度条,0% 是空槽(不画存根)。只读不动,读完关抽屉。
+    const reviewJs = `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var out = {};
+        try {
+          var badge = document.querySelector('[data-testid="map-review-badge"]');
+          if (!badge) { out.error = "no map-review-badge"; return out; }
+          badge.click();
+          var panel = null;
+          for (var i = 0; i < 40 && !panel; i++) { await sleep(150); panel = document.querySelector('[data-testid="review-panel"]'); }
+          if (!panel) { out.error = "no review panel"; return out; }
+          await sleep(300);
+          var chips = Array.prototype.slice.call(panel.querySelectorAll('[data-testid^="review-overdue-"]'));
+          out.overdueCount = chips.length;
+          var top = function(el) { return Math.round(el.getBoundingClientRect().top * 10) / 10; };
+          if (chips[0]) {
+            var cs = getComputedStyle(chips[0]);
+            out.chip = { bg: cs.backgroundColor, whiteSpace: cs.whiteSpace, maxWidth: cs.maxWidth, scrollW: chips[0].scrollWidth, clientW: chips[0].clientWidth, top: top(chips[0]), titleLen: (chips[0].textContent || "").length };
+          }
+          var il = panel.querySelector('[data-testid="review-interleave"]');
+          if (il) out.interleave = { bg: getComputedStyle(il).backgroundColor, top: top(il) };
+          out.sections = Array.prototype.slice.call(panel.querySelectorAll('button[data-testid^="review-section-"]')).map(function(b) {
+            var bar = b.querySelector('[data-testid="review-section-progress"]');
+            var fill = bar ? bar.firstElementChild.firstElementChild : null;
+            return { hasBar: !!bar, label: bar ? (bar.lastElementChild.textContent || "").trim() : null, fillW: fill ? Math.round(fill.getBoundingClientRect().width * 10) / 10 : null };
+          });
+        } catch (e) { out.error = String(e); }
+        finally { var c = document.querySelector('[data-testid="review-close"]'); if (c) c.click(); }
+        return out;
+      })()
+    `;
+    let review: Bag = {};
+    try { review = (await jsTimeout(win.webContents, reviewJs, 30_000)) ?? {}; } catch (e) { review = { error: String(e) }; }
+    const rvChip: Bag = review.chip ?? {}, rvIl: Bag = review.interleave ?? {};
+    const sections: Bag[] = review.sections ?? [];
+    const reviewOk = review.error === undefined && review.overdueCount >= 1 &&
+      typeof rvChip.bg === "string" && typeof rvIl.bg === "string" && rvChip.bg !== rvIl.bg &&
+      typeof rvChip.top === "number" && typeof rvIl.top === "number" && rvChip.top < rvIl.top &&
+      rvChip.whiteSpace === "normal" && ["none", "100%"].includes(rvChip.maxWidth) && typeof rvChip.scrollW === "number" && rvChip.scrollW <= rvChip.clientW + 1 &&
+      sections.length >= 1 && sections.every((s) => s.hasBar === true) &&
+      sections.filter((s) => s.label === "0%").every((s) => typeof s.fillW === "number" && s.fillW <= 0.5);
+    results.push({
+      name: "ui-polish: review drawer puts due lessons first (brand buttons, full titles) and shows a progress bar on every section row",
+      ok: reviewOk,
+      detail: { ...review, zeroRows: sections.filter((s) => s.label === "0%").length },
+    });
+
+    // 导入面板底衬:面板透明、文字压在天空上。逐段文字算两样——①它和面板容器之间的「暗底衬」等效不透明度
+    // (逐层累乘,只认深色的背景色;面板容器自己的底不算,天空 canvas 画在它上面);②文字自身的等效透明度
+    // (颜色 alpha × 祖先 opacity)。① ≥ 0.78 且 ② ≥ 0.60(占位符 0.55)时,按「月亮正压在文字下面」的最坏情形
+    // 仍有 ≥ 5:1(verify-ui-polish T22 实算)。细指针下悬浮才出现的导出 / 删除跳过。
+    const importJs = `
+      (async function() {
+        var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+        var out = { texts: [] };
+        try {
+          var tab = document.querySelector('[data-testid="map-tab-import"]');
+          if (!tab) { out.error = "no import tab"; return out; }
+          tab.click();
+          var panel = null;
+          for (var i = 0; i < 40 && !panel; i++) { await sleep(150); panel = document.querySelector('[data-testid="import-panel"]'); }
+          if (!panel) { out.error = "no import panel"; return out; }
+          if (!panel.querySelector('[data-testid="import-url-section"]')) { var cta = panel.querySelector("button.border-dashed"); if (cta) cta.click(); out.expandedByTest = true; }
+          await sleep(500);
+          var pr = panel.getBoundingClientRect();
+          var parse = function(c) {
+            var s = String(c || ""); var o = s.indexOf("("), e = s.lastIndexOf(")");
+            if (o < 0 || e < o) return null;
+            var p = s.slice(o + 1, e).split(",").map(parseFloat);
+            if (p.length < 3 || p.some(function(v) { return isNaN(v); })) return null;
+            return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
+          };
+          var lum = function(c) { var f = function(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          var seen = new Set();
+          var check = function(el, kind) {
+            if (!el || seen.has(el)) return;
+            seen.add(el);
+            var r = el.getBoundingClientRect();
+            if (r.width < 6 || r.height < 6 || r.bottom <= pr.top + 2 || r.top >= pr.bottom - 2) return;
+            var text = kind === "placeholder" ? (el.getAttribute("placeholder") || "") : Array.from(el.childNodes).filter(function(n) { return n.nodeType === 3; }).map(function(n) { return n.textContent; }).join(" ").trim();
+            if (!text) return;
+            var opacity = 1; var e = el;
+            while (e && e !== document.body) { opacity *= parseFloat(getComputedStyle(e).opacity); e = e.parentElement; }
+            if (opacity < 0.05) return;
+            if (el.closest(":disabled")) return; // 禁用态的按钮(URL 栏还空着时那颗「导入」):WCAG 对禁用控件不设对比度要求
+            var fg = parse(kind === "placeholder" ? getComputedStyle(el, "::placeholder").color : getComputedStyle(el).color);
+            if (!fg) return;
+            var backing = 0; e = el;
+            while (e && e !== panel) {
+              var b = parse(getComputedStyle(e).backgroundColor);
+              if (b && b.a > 0 && lum(b.rgb) < 0.05) backing = 1 - (1 - backing) * (1 - b.a);
+              e = e.parentElement;
+            }
+            out.texts.push({ text: text.slice(0, 14), kind: kind, white: fg.rgb[0] === 255 && fg.rgb[1] === 255 && fg.rgb[2] === 255, alpha: Math.round(fg.a * opacity * 100) / 100, backing: Math.round(backing * 100) / 100 });
+          };
+          panel.querySelectorAll("button, p, span, div, label").forEach(function(el) { check(el, "text"); });
+          panel.querySelectorAll("input, textarea").forEach(function(el) { check(el, "placeholder"); });
+        } catch (e) { out.error = String(e); }
+        finally { var back = document.querySelector('[data-testid="map-tab-map"]'); if (back) back.click(); }
+        return out;
+      })()
+    `;
+    let importPanel: Bag = {};
+    try { importPanel = (await jsTimeout(win.webContents, importJs, 30_000)) ?? {}; } catch (e) { importPanel = { error: String(e) }; }
+    const ipTexts: Bag[] = importPanel.texts ?? [];
+    // 占位符另走 0.55 的档(上一行注释的口径②),不并进正文 60% 那一组——首版漏了这一刀,断言恒差 0.05
+    const whiteTexts = ipTexts.filter((x) => x.white === true && x.kind !== "placeholder");
+    const placeholders = ipTexts.filter((x) => x.kind === "placeholder");
+    const importOk = importPanel.error === undefined && ipTexts.length >= 8 &&
+      ipTexts.every((x) => typeof x.backing === "number" && x.backing >= 0.78) &&
+      whiteTexts.length >= 5 && whiteTexts.every((x) => typeof x.alpha === "number" && x.alpha >= 0.6) &&
+      placeholders.length >= 1 && placeholders.every((x) => typeof x.alpha === "number" && x.alpha >= 0.55);
+    results.push({
+      name: "ui-polish: every text in the import panel sits on a dark backing (≥78%) and is at least 60% white",
+      ok: importOk,
+      detail: importPanel,
+    });
+
+    // 导入面板的小控件在触屏上的命中区:课程行「导出 / 删除」(38×19,手机上常显)与来源 tab(35 高,换行成两行)
+    // 都靠伪元素外扩到 44。读数口径同批次 2:从中心沿中线 1px 步进数到命中边界,素盒读数 = 真实宽 + 0.98。
+    const importTouchJs = `
+      (function() {
+        var panel = document.querySelector('[data-testid="import-panel"]');
+        if (!panel) return { error: "no import panel" };
+        var els = Array.prototype.slice.call(panel.querySelectorAll('[data-testid="course-row-export"], [data-testid="course-row-delete"], [data-testid="import-source-tabs"] button'));
+        var hitBox = function(el) {
+          var b = el.getBoundingClientRect();
+          var cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+          var hit = function(x, y) { var e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
+          var l = 0, r = 0, u = 0, d = 0;
+          while (l < 60 && hit(cx - l - 1, cy)) l++;
+          while (r < 60 && hit(cx + r + 1, cy)) r++;
+          while (u < 60 && hit(cx, cy - u - 1)) u++;
+          while (d < 60 && hit(cx, cy + d + 1)) d++;
+          return [Math.round((l + r + 0.98) * 10) / 10, Math.round((u + d + 0.98) * 10) / 10];
+        };
+        return {
+          coarse: window.matchMedia("(pointer: coarse)").matches,
+          targets: els.map(function(el) {
+            var b = el.getBoundingClientRect();
+            return { id: el.getAttribute("data-testid") || (el.textContent || "").trim(), visual: [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10], hit: hitBox(el) };
+          }),
+        };
+      })()
+    `;
+    let importTouch: Bag = {};
+    let importTouchErr: string | undefined;
+    try {
+      const dbg = win.webContents.debugger;
+      try { dbg.attach("1-3"); } catch { /* 已 attach */ }
+      await jsTimeout(win.webContents, `(function(){ var t = document.querySelector('[data-testid="map-tab-import"]'); if (t) t.click(); })()`);
+      await pause(450);
+      try {
+        await dbg.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        await pause(450);
+        importTouch = (await jsTimeout(win.webContents, importTouchJs)) ?? {};
+      } finally {
+        try { await dbg.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: false }); } catch { /* 留给下一块 */ }
+      }
+      await pause(300);
+    } catch (e) { importTouchErr = String(e); }
+    finally {
+      await jsTimeout(win.webContents, `(function(){ var t = document.querySelector('[data-testid="map-tab-map"]'); if (t) t.click(); })()`).catch(() => {});
+    }
+    const ipTargets: Bag[] = importTouch.targets ?? [];
+    const importTouchOk = importTouchErr === undefined && importTouch.error === undefined && importTouch.coarse === true &&
+      ipTargets.length >= 5 && ipTargets.every((x) => Array.isArray(x.hit) && x.hit[0] >= 43.5 && x.hit[1] >= 43.5);
+    results.push({
+      name: "ui-polish: import panel's export / delete buttons and source tabs reach a 44px hit area on touch screens",
+      ok: importTouchOk,
+      detail: { error: importTouchErr, ...importTouch },
     });
   }
 
@@ -3462,7 +3845,7 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     },
   ];
   const examSetup: { examId?: string; injectedLessonProgress: string[] } = { injectedLessonProgress: [] };
-  let examIntegrity: { ok?: boolean; scoreOk?: boolean; reason?: string; error?: string; overflow?: unknown; botPerch?: { near?: boolean; botTop?: number; timerBottom?: number; botLeft?: number; timerRight?: number } } = {};
+  let examIntegrity: { ok?: boolean; scoreOk?: boolean; reason?: string; error?: string; overflow?: unknown; botPerch?: { near?: boolean; botTop?: number; timerBottom?: number; botLeft?: number; timerRight?: number }; resultAlign?: Record<string, unknown> } = {};
   let perchNarrow: { onBar?: boolean; coverPrompt?: boolean; error?: string; [k: string]: unknown } = {};
   try {
     const examNode = getDb().select().from(contentNodes).all().find((n) => n.type === "exam");
@@ -3664,6 +4047,25 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
             var res = await waitFor('[data-testid="exam-result"]', 20000);
             if (!res) return await bail({ ok: false, reason: "result page never shown", overflow: overflow });
             var txt = res.innerText || "";
+            // ui-polish 批次 3b:结算页对齐轴(标题区 / 小节标题 / 列表行同一条左缘;底部按钮贴右缘)
+            var align = null;
+            try {
+              var resRect = res.getBoundingClientRect();
+              var resCs = getComputedStyle(res);
+              var head = res.firstElementChild;
+              var h0 = res.querySelector(".text-title");
+              var row0 = res.querySelector('[data-testid="exam-kc-row"], [data-testid="exam-review-row"]');
+              var acts = res.querySelector('[data-testid="exam-retry-btn"]').parentElement;
+              var last = acts.lastElementChild;
+              var L = function(el) { return el ? Math.round(el.getBoundingClientRect().left * 10) / 10 : null; };
+              align = {
+                colL: Math.round((resRect.left + parseFloat(resCs.paddingLeft)) * 10) / 10,
+                // 右缘按 clientWidth 算:结算页自己是个滚动容器,有竖滚动条时 getBoundingClientRect().right 含滚动条宽
+              colR: Math.round((resRect.left + res.clientWidth - parseFloat(resCs.paddingRight)) * 10) / 10,
+                starsL: L(head.firstElementChild), heroL: L(head.querySelector(".text-hero")), headingL: L(h0), rowL: L(row0),
+                lastActionR: last ? Math.round(last.getBoundingClientRect().right * 10) / 10 : null,
+              };
+            } catch (e5) { align = { error: String(e5) }; }
             var scoreOk = txt.indexOf("3 / 3") >= 0;
             // 离开守卫链路(v0.12 用户报告):结算页再开一场 → 中途切节点弹警告 → 确认终止
             // → 连续再切节点【不应】再弹警告(会话已被消费;卸载时无清理则 ref 残留 active)
@@ -3707,6 +4109,7 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
               overflow: overflow,
               leave: leave,
               botPerch: botPerch,
+              resultAlign: align,
             };
           } catch (e) { return { ok: false, error: String(e) }; }
         })()
@@ -3827,6 +4230,17 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     ok: examIntegrity?.botPerch?.near === true,
     detail: examIntegrity?.botPerch ?? { note: "capture missed" },
   });
+  {
+    // ui-polish 批次 3b:结算页只有一条对齐轴——星数 / 总分 / 小节标题 / 列表行左缘一致(各差 ≤1px),
+    // 底部最后一个按钮的右缘贴内容区右缘(与答题页「下一题」同轴)。改前标题区居中、按钮行居中。
+    const al: Record<string, any> = examIntegrity?.resultAlign ?? {};
+    const near = (a: unknown, b: unknown) => typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= 1;
+    results.push({
+      name: "ui-polish: exam result page keeps one alignment axis (score block, section headings and rows share a left edge; actions hug the right edge)",
+      ok: al.error === undefined && near(al.starsL, al.headingL) && near(al.heroL, al.headingL) && near(al.rowL, al.headingL) && near(al.lastActionR, al.colR),
+      detail: al,
+    });
+  }
   results.push({
     name: "companion exam perch @420px: bot rides progress bar, never covers prompt",
     ok: perchNarrow?.onBar === true && perchNarrow?.coverPrompt === false,

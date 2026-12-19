@@ -1954,7 +1954,31 @@ function ReviewDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-5" data-testid="review-panel">
-          {/* 交错复习 */}
+          {/* 到期复习:到期项有时间敏感性,有到期项时这里是抽屉的主行动——排在最前、品牌主按钮、
+              课名不截断(此前是被截到 140px 的小药丸,压在中性的「交错复习」下面)。没有到期项时不出现。 */}
+          {hasOverdue && (
+            <div data-testid="review-due-block">
+              <div className="text-caption font-bold text-ink-muted uppercase tracking-wider mb-2">{t("review.overdue.title", { n: quadrants.overdue.length })}</div>
+              <div className="flex flex-wrap gap-2">
+                {quadrants.overdue.slice(0, 8).map((item) => {
+                  const node = tree.find((n) => n.id === item.nodeId);
+                  if (!node) return null;
+                  return (
+                    <button
+                      key={item.nodeId}
+                      onClick={() => onPickNode(item.nodeId)}
+                      data-testid={`review-overdue-${item.nodeId.slice(0, 8)}`}
+                      className="btn-3d-brand px-3 py-1.5 text-label max-w-full text-left leading-snug break-words"
+                    >
+                      {node.title}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 交错复习:没有到期项时它是主行动(品牌);有到期项时退为次级(中性),排在到期区之后 */}
           {startedLessons.length > 0 && (
             <button
               onClick={() => {
@@ -1962,7 +1986,7 @@ function ReviewDrawer({
                 if (pick) onPickNode(pick.id);
               }}
               data-testid="review-interleave"
-              className="btn-3d-neutral w-full py-2.5 text-body flex items-center justify-center gap-1.5"
+              className={`${hasOverdue ? "btn-3d-neutral" : "btn-3d-brand"} w-full py-2.5 text-body flex items-center justify-center gap-1.5`}
             >
               <Shuffle className="w-4 h-4" />
               {t("review.interleave")}
@@ -1987,28 +2011,6 @@ function ReviewDrawer({
                   </div>
                 ))}
               </div>
-              {/* 逾期项快捷按钮 */}
-              {hasOverdue && (
-                <>
-                  <div className="text-label text-ink-faint mb-1.5">{t("review.overdueQuickHint")}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {quadrants.overdue.slice(0, 8).map((item) => {
-                      const node = tree.find((n) => n.id === item.nodeId);
-                      if (!node) return null;
-                      return (
-                        <button
-                          key={item.nodeId}
-                          onClick={() => onPickNode(item.nodeId)}
-                          data-testid={`review-overdue-${item.nodeId.slice(0, 8)}`}
-                          className="px-2 py-1 rounded-full bg-review/10 ring-1 ring-review/20 text-label text-review font-bold hover:bg-review/20 transition-colors truncate max-w-[140px]"
-                        >
-                          {node.title}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
             </div>
           )}
 
@@ -2020,29 +2022,25 @@ function ReviewDrawer({
                 {studySections.map(({ section, lessons }) => {
                   const pct = Math.round((sectionMastery.get(section.id) ?? 0) * 100);
                   const isOpen = expanded.has(section.id);
-                  const startedInSec = lessons.filter((l) => {
-                    const s = progressMap[l.id]?.status;
-                    return s === "in_progress" || s === "mastered";
-                  });
                   return (
                     <div key={section.id}>
-                      {/* 章节行（可点击展开） */}
+                      {/* 章节行（可点击展开）。进度条每一行都有:只在「有已开始的课」时才画,右缘参差,
+                          0% 的章节也看不出是「还没开始」还是「没有数据」;0% 是空槽,不画存根 */}
                       <button
                         onClick={() => toggle(section.id)}
+                        data-testid={`review-section-${section.id.slice(0, 8)}`}
                         className="w-full flex items-center gap-2 p-2 rounded-lg hover:bg-surface-3 transition-colors"
                       >
                         {isOpen
                           ? <ChevronDown className="w-3.5 h-3.5 text-ink-muted shrink-0" />
                           : <ChevronRight className="w-3.5 h-3.5 text-ink-muted shrink-0" />}
                         <span className="text-body text-ink-strong font-bold truncate flex-1 text-left">{section.title}</span>
-                        {startedInSec.length > 0 && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <div className="w-16 h-1.5 bg-surface-3 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${pct >= 100 ? "bg-gold" : "bg-brand"}`} style={{ width: `${Math.max(3, pct)}%` }} />
-                            </div>
-                            <span className="text-label tabular-nums text-ink-muted w-8 text-right">{pct}%</span>
+                        <div className="flex items-center gap-1.5 shrink-0" data-testid="review-section-progress">
+                          <div className="w-16 h-1.5 bg-surface-3 rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${pct >= 100 ? "bg-gold" : "bg-brand"}`} style={{ width: `${pct}%` }} />
                           </div>
-                        )}
+                          <span className="text-label tabular-nums text-ink-muted w-8 text-right">{pct}%</span>
+                        </div>
                       </button>
                       {/* 展开后的课时列表 */}
                       {isOpen && (

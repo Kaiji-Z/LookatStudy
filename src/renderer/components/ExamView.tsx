@@ -547,8 +547,8 @@ export function ExamView({ examNode, locale, onExamCompleted, onSessionChange, p
 
     return (
       <div className="flex-1 overflow-y-auto px-6 py-8 max-w-2xl w-full mx-auto" data-testid="exam-result">
-        {/* 星数 + 总分 */}
-        <div className="flex flex-col items-center mb-6">
+        {/* 星数 + 总分:与下面两个列表同一条左缘(此前居中——一页里两条对齐轴) */}
+        <div className="flex flex-col items-start mb-6">
           <StarRow stars={result.stars} />
           <div className="text-hero font-extrabold text-ink mt-3">
             {t("exam.result.score", { correct: result.correctCount, total: result.totalCount })}
@@ -642,8 +642,8 @@ export function ExamView({ examNode, locale, onExamCompleted, onSessionChange, p
           </div>
         </div>
 
-        {/* 重新考试(题序 + 选项序都重排)/ 重新出题(换一批新题) */}
-        <div className="flex justify-center items-center gap-3 pb-4">
+        {/* 重新考试(题序 + 选项序都重排)/ 重新出题(换一批新题):右对齐,与答题页的「下一题」同轴 */}
+        <div className="flex justify-end items-center gap-3 pb-4">
           <button className="btn-3d-brand px-5 py-2 text-body" onClick={startAttempt} data-testid="exam-retry-btn">
             <RotateCcw className="w-3.5 h-3.5 inline" />
             {t("exam.retryExam")}

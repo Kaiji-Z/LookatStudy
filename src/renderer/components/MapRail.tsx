@@ -395,9 +395,10 @@ export function MapRail(props: MapRailProps & { fullWidth?: boolean; width?: num
               </div>
             </div>
           </div>
-          {/* 导入面板(透明,共享天空背景)。pt-20 避开悬浮 tab(约56px)+呼吸间距——
-              导入面板头上没有地图面板那张悬浮标题卡,不需要 pt-48 的大留白 */}
-          <div className="w-1/2 h-full overflow-y-auto px-3 pt-20 pb-3 space-y-2.5">
+          {/* 导入面板(透明,共享天空背景;面板里的文字各自坐在深色底衬上——见 index.css .rail-sheet)。
+              pt-20 避开悬浮 tab(约56px)+呼吸间距——导入面板头上没有地图面板那张悬浮标题卡,不需要 pt-48 的大留白。
+              rail-glass:浅色模式下把语义色锁回暗色档(选中的课程标题是 text-brand,浅色的 brand-dark 压在夜空上只有 1.4:1) */}
+          <div className="rail-glass w-1/2 h-full overflow-y-auto px-3 pt-20 pb-3 space-y-2.5" data-testid="import-panel">
             <ImportPanel courses={props.courses} selectedCourseId={props.courseId} onSelectCourse={(id) => { props.onSelectCourse(id); setPanel("map"); }} onDeleteCourse={(id, title, rect) => setConfirmDelete({ id, title, rect })} onCoursesChanged={props.onCoursesChanged} />
           </div>
         </div>
@@ -684,25 +685,27 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
       {courses.length === 0 ? (
         <div className="text-center py-10">
           <div className="text-3xl mb-2 opacity-30">📚</div>
-          <p className="text-label text-white/45 leading-relaxed">{t("import.empty")}</p>
+          <p className="text-label text-white/60 leading-relaxed">{t("import.empty")}</p>
         </div>
       ) : (
         <div className="space-y-2" data-testid="course-list">
           {courses.map((c) => {
             const isCurrent = c.id === selectedCourseId;
             return (
-              /* 行容器 div + 选择/删除两个兄弟按钮(不能嵌套 button:内层点击会冒泡触发选课+跳地图) */
-              <div key={c.id} data-testid="course-row" className={`relative rounded-xl transition-all duration-150 group ${isCurrent ? "bg-brand/12 ring-1 ring-brand/40" : "bg-white/5 hover:bg-white/10 hover:-translate-y-0.5"}`}>
+              /* 行容器 div + 选择/删除两个兄弟按钮(不能嵌套 button:内层点击会冒泡触发选课+跳地图)。
+                 行底是深色底衬(.rail-sheet-row):原来的 bg-white/5 是白色薄雾,压不住月亮和云 */
+              <div key={c.id} data-testid="course-row" className={`relative rounded-xl transition-all duration-150 group rail-sheet-row ${isCurrent ? "ring-1 ring-brand/60" : "ring-1 ring-white/10 hover:ring-white/30 hover:-translate-y-0.5"}`}>
                 <button onClick={() => onSelectCourse(c.id)} className="w-full text-left p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <div className={`text-body font-bold truncate ${isCurrent ? "text-brand" : "text-white/90"}`}>{c.title}</div>
-                      <div className="text-caption text-white/40 truncate mt-0.5">{c.repoName}</div>
+                      <div className="text-caption text-white/60 truncate mt-0.5">{c.repoName}</div>
                     </div>
                     {isCurrent && <span className="shrink-0 w-5 h-5 rounded-full bg-brand flex items-center justify-center"><Check className="w-3 h-3 text-white" /></span>}
                   </div>
                 </button>
-                {/* 导出课程包 + 删除:悬浮浮现一组(导出仅 GitHub 来源可用,失败 toast 说明) */}
+                {/* 导出课程包 + 删除:悬浮浮现一组(导出仅 GitHub 来源可用,失败 toast 说明)。
+                    两钮 38×19,触屏上靠伪元素外扩到 44(相隔 10px,中心距 48,互不相压) */}
                 <div className="absolute bottom-1.5 right-2 flex items-center gap-2.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={(e) => {
@@ -720,14 +723,14 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                       });
                     }}
                     data-testid="course-row-export"
-                    className="text-caption text-white/40 hover:text-brand flex items-center gap-0.5"
+                    className="touch-hit text-caption text-white/60 hover:text-brand flex items-center gap-0.5"
                   >
                     <Package className="w-2.5 h-2.5" /> {t("import.export")}
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); const rect = (e.currentTarget as HTMLElement).getBoundingClientRect(); onDeleteCourse(c.id, c.title, rect); }}
                     data-testid="course-row-delete"
-                    className="text-caption text-white/40 hover:text-warning flex items-center gap-0.5"
+                    className="touch-hit text-caption text-white/60 hover:text-warning flex items-center gap-0.5"
                   >
                     <Trash2 className="w-2.5 h-2.5" /> {t("import.delete")}
                   </button>
@@ -738,11 +741,11 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
         </div>
       )}
       <div className={courses.length > 0 ? "mt-6" : ""}>
-        <button onClick={() => setShowImport(!showImport)} className={`w-full flex items-center justify-center gap-1.5 py-3 rounded-xl border-2 border-dashed transition-all text-body font-bold ${showImport ? "border-brand/40 bg-brand/8 text-brand" : "border-white/20 hover:border-brand/50 hover:bg-brand/8 text-white/70 hover:text-brand"}`}>
+        <button onClick={() => setShowImport(!showImport)} className={`w-full flex items-center justify-center gap-1.5 py-3 rounded-xl border-2 border-dashed transition-all text-body font-bold rail-sheet-row ${showImport ? "border-brand/60 text-brand" : "border-white/25 hover:border-brand/60 text-white/85 hover:text-brand"}`}>
           <Plus className={`w-4 h-4 transition-transform ${showImport ? "rotate-45" : ""}`} /> {t("import.cta")}
         </button>
         {showImport && (
-          <div className="mt-3 space-y-3">
+          <div className="rail-sheet rounded-xl p-3 mt-3 space-y-3">
             {busy ? (
               // 一个进度屏:从点导入到完成,连续显示全部步骤(analyze + import 不再分屏)。
               // 导入中表单无意义 —— 进度屏成为唯一焦点,替代表单。
@@ -750,19 +753,19 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                 <div className="flex items-center gap-2 mb-2.5">
                   <span className="inline-block w-4 h-4 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0" />
                   <span className="text-body font-bold text-white/90">{t("import.progress.title")}</span>
-                  <button onClick={() => { void api.importCancel(); }} data-testid="import-cancel-btn" className="ml-auto text-caption text-white/50 hover:text-warning transition-colors">
+                  <button onClick={() => { void api.importCancel(); }} data-testid="import-cancel-btn" className="ml-auto text-caption text-white/70 hover:text-warning transition-colors">
                     {t("import.progress.cancel")}
                   </button>
                 </div>
-                <div className="text-caption text-white/40 mb-2.5">{t("import.progress.note")}</div>
+                <div className="text-caption text-white/65 mb-2.5">{t("import.progress.note")}</div>
                 {(tab === "url" ? repoUrl.trim() : tab === "markdown" ? repoName.trim() : "") ? (
-                  <div className="text-caption text-white/40 font-mono truncate mb-2.5">
+                  <div className="text-caption text-white/65 font-mono truncate mb-2.5">
                     {tab === "url" ? repoUrl.trim() : repoName.trim()}
                   </div>
                 ) : null}
                 <div ref={progressScrollRef} className="space-y-1.5 max-h-[40vh] overflow-y-auto pr-1">
                   {progressSteps.length === 0 ? (
-                    <div className="text-caption text-white/50 py-1">{t("import.progress.starting")}</div>
+                    <div className="text-caption text-white/70 py-1">{t("import.progress.starting")}</div>
                   ) : progressSteps.map((step, i) => (
                     <div key={i} className="flex items-start gap-1.5 text-caption">
                       {step.status === "done" ? (
@@ -770,10 +773,10 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                       ) : (
                         <span className="inline-block w-2.5 h-2.5 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0 mt-px" />
                       )}
-                      <span className={step.status === "done" ? "text-white/40" : "text-white/90"}>
+                      <span className={step.status === "done" ? "text-white/65" : "text-white/90"}>
                         {step.msg}
                         {step.status === "working" && (
-                          <span className="text-white/35 ml-1">（{t("import.progress.elapsed", { s: Math.floor((Date.now() - step.ts) / 1000) })}）</span>
+                          <span className="text-white/60 ml-1">（{t("import.progress.elapsed", { s: Math.floor((Date.now() - step.ts) / 1000) })}）</span>
                         )}
                       </span>
                     </div>
@@ -782,9 +785,11 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
               </div>
             ) : (
               <>
-                <div className="@container flex flex-wrap gap-1 p-1 bg-white/5 rounded-lg">
+                {/* 来源 tab:每个钮 35 高,触屏上靠伪元素外扩到 44;换行后两行之间 4px 不够两个外扩的命中区
+                    (粗指针下行间距由 index.css 拉到 10px,见 [data-testid="import-source-tabs"]) */}
+                <div className="@container flex flex-wrap gap-1 p-1 bg-black/25 rounded-lg" data-testid="import-source-tabs">
                   {([ { k: "url" as const, label: t("import.tab.url"), icon: LinkIcon }, { k: "markdown" as const, label: t("import.tab.md"), icon: FileText }, { k: "folder" as const, label: t("import.tab.folder"), icon: FolderDown }, { k: "epub" as const, label: t("import.tab.epub"), icon: BookOpen }, { k: "audio" as const, label: t("import.tab.audio"), icon: Mic }, { k: "pack" as const, label: t("import.tab.pack"), icon: Package }]).map(({ k, label, icon: Icon }) => (
-                    <button key={k} onClick={() => setTab(k)} className={`min-w-[72px] flex-1 flex items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-md font-bold transition-colors ${tab === k ? "bg-brand/15 text-brand" : "text-white/50 hover:text-white/80"}`}>
+                    <button key={k} onClick={() => setTab(k)} className={`touch-hit min-w-[72px] flex-1 flex items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-md font-bold transition-colors ${tab === k ? "bg-brand/15 text-brand" : "text-white/70 hover:text-white/90"}`}>
                       <Icon className="w-3 h-3 shrink-0" />
                       <span className="whitespace-nowrap" style={{ fontSize: "clamp(0.75rem, 4cqi, 0.875rem)" }}>{label}</span>
                     </button>
@@ -792,31 +797,31 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                 </div>
                 {tab === "url" ? (
                   <section className="space-y-2" data-testid="import-url-section">
-                    <input type="text" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder={t("import.url.placeholder")} data-testid="repo-url-input" className="w-full bg-black/25 text-white placeholder:text-white/35 text-body rounded-lg px-3 py-2 border border-white/15 focus:border-brand focus:outline-none transition-colors" />
-                    <p className="text-caption text-white/45 leading-relaxed">{t("import.url.desc")}</p>
+                    <input type="text" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder={t("import.url.placeholder")} data-testid="repo-url-input" className="w-full bg-black/25 text-white placeholder:text-white/55 text-body rounded-lg px-3 py-2 border border-white/20 focus:border-brand focus:outline-none transition-colors" />
+                    <p className="text-caption text-white/65 leading-relaxed">{t("import.url.desc")}</p>
                     <button onClick={handleImportUrl} disabled={!repoUrl.trim() || busy} data-testid="import-url-btn" className="btn-3d-brand w-full px-3 py-2 text-body disabled:opacity-40">{t("import.btn.url")}</button>
                   </section>
                 ) : tab === "markdown" ? (
                   <section className="space-y-2" data-testid="import-md-section">
-                    <input type="text" value={repoName} onChange={(e) => setRepoName(e.target.value)} placeholder={t("import.placeholder.name")} data-testid="md-name-input" className="w-full bg-black/25 text-white placeholder:text-white/35 text-body rounded-lg px-3 py-2 border border-white/15 focus:border-brand focus:outline-none transition-colors" />
-                    <textarea value={mdText} onChange={(e) => setMdText(e.target.value)} placeholder={t("import.placeholder.md")} data-testid="md-text-input" rows={4} className="w-full bg-black/25 text-white placeholder:text-white/35 text-body rounded-lg px-3 py-2 border border-white/15 focus:border-brand focus:outline-none transition-colors resize-none" />
+                    <input type="text" value={repoName} onChange={(e) => setRepoName(e.target.value)} placeholder={t("import.placeholder.name")} data-testid="md-name-input" className="w-full bg-black/25 text-white placeholder:text-white/55 text-body rounded-lg px-3 py-2 border border-white/20 focus:border-brand focus:outline-none transition-colors" />
+                    <textarea value={mdText} onChange={(e) => setMdText(e.target.value)} placeholder={t("import.placeholder.md")} data-testid="md-text-input" rows={4} className="w-full bg-black/25 text-white placeholder:text-white/55 text-body rounded-lg px-3 py-2 border border-white/20 focus:border-brand focus:outline-none transition-colors resize-none" />
                     <button onClick={handleImportMd} disabled={!mdText.trim() || busy} data-testid="import-md-btn" className="btn-3d-brand w-full px-3 py-2 text-body disabled:opacity-40">{t("import.btn.md")}</button>
                   </section>
                 ) : tab === "folder" ? (
                   <section className="space-y-2" data-testid="import-folder-section">
-                    <p className="text-caption text-white/50 leading-relaxed">{t("import.folder.desc")}</p>
+                    <p className="text-caption text-white/65 leading-relaxed">{t("import.folder.desc")}</p>
                     {!isDesktopApp && (
                       <input
                         type="text" value={folderPath} onChange={(e) => setFolderPath(e.target.value)}
                         placeholder={t("import.folder.pathPlaceholder")} data-testid="import-folder-path"
-                        className="w-full bg-black/25 text-white placeholder:text-white/35 text-body rounded-lg px-3 py-2 border border-white/15 focus:border-brand focus:outline-none transition-colors"
+                        className="w-full bg-black/25 text-white placeholder:text-white/55 text-body rounded-lg px-3 py-2 border border-white/20 focus:border-brand focus:outline-none transition-colors"
                       />
                     )}
                     <button onClick={handleImportFolder} disabled={busy || (!isDesktopApp && !folderPath.trim())} data-testid="import-folder-btn" className="btn-3d-brand w-full px-3 py-2 text-body disabled:opacity-40">{t("import.btn.folder")}</button>
                   </section>
                 ) : tab === "epub" ? (
                   <section className="space-y-2" data-testid="import-epub-section">
-                    <p className="text-caption text-white/50 leading-relaxed">{t("import.epub.desc")}</p>
+                    <p className="text-caption text-white/65 leading-relaxed">{t("import.epub.desc")}</p>
                     {!isDesktopApp && (
                       <input
                         ref={epubFileRef} type="file" accept=".epub,application/epub+zip" className="hidden"
@@ -828,7 +833,7 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                   </section>
                 ) : tab === "audio" ? (
                   <section className="space-y-2" data-testid="import-audio-section">
-                    <p className="text-caption text-white/50 leading-relaxed">{t("import.audio.desc")}</p>
+                    <p className="text-caption text-white/65 leading-relaxed">{t("import.audio.desc")}</p>
                     {!isDesktopApp && (
                       <input
                         ref={audioFileRef} type="file" multiple accept=".wav,.mp3,.m4a,.flac,.aac,.ogg,.opus,audio/*" className="hidden"
@@ -840,7 +845,7 @@ function ImportPanel({ courses, selectedCourseId, onSelectCourse, onDeleteCourse
                   </section>
                 ) : (
                   <section className="space-y-2" data-testid="import-pack-section">
-                    <p className="text-caption text-white/50 leading-relaxed">{t("import.pack.desc")}</p>
+                    <p className="text-caption text-white/65 leading-relaxed">{t("import.pack.desc")}</p>
                     {!isDesktopApp && (
                       <input
                         ref={packFileRef} type="file" accept=".json,application/json" className="hidden"

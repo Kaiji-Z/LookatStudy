@@ -382,6 +382,29 @@ html.light .map-rail-scope {
  * ============================================================ */
 html.light .text-brand { color: rgb(var(--brand-dark-rgb) / var(--tw-text-opacity, 1)); }
 html.light .hover\:text-brand:hover { color: rgb(var(--brand-dark-rgb) / var(--tw-text-opacity, 1)); }
+/* 上面两条是给白底用的;左栏深色玻璃面板不吃——那里要读玻璃作用域里锁回的亮 brand(--brand-rgb),
+   brand-dark 压在标签自己的 20% 色底上只有 4.4:1。 */
+html.light .map-rail-scope .rail-glass .text-brand { color: rgb(var(--brand-rgb) / var(--tw-text-opacity, 1)); }
+html.light .map-rail-scope .rail-glass .hover\:text-brand:hover { color: rgb(var(--brand-rgb) / var(--tw-text-opacity, 1)); }
+
+/* ============================================================
+ * 导入面板的深色底衬(ui-polish 批次 3b)。左栏「导入」tab 透明,文字直接压在天空 canvas 上——月亮、云、
+ * 雨丝从文字下面透上来(截图实测 1.4–3.8:1,两个主题一样;浅色模式下选中的课程标题只有 1.4:1)。
+ * 不透明度按最坏情形定:月亮(截图众数色 ≈ 240)正压在文字下面。surface-rail(#08090B)按 84% 叠上去
+ * 只剩 47 的亮度,60% 的白字还有 5.7:1;课程行与虚线按钮是独立的块,78% + 60% = 5.1:1
+ * (verify-ui-polish T22 按 WCAG 相对亮度实算)。顶栏那种 55% 的玻璃在这里不够(月亮透上来 2.9:1)。
+ * backdrop-filter 把月亮和云的边缘糊开。面板里的白字透明度 accordingly 不低于 60%(占位符 55%)。
+ * ============================================================ */
+.rail-sheet {
+  background: rgb(var(--surface-rail-rgb) / 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.rail-sheet-row {
+  background: rgb(var(--surface-rail-rgb) / 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
 
 /* 会话标签行静止不透明度:未选中标签是 ink-muted 乘行不透明度。原来的 0.7 只有 4.0:1(暗色)/
    3.4:1(浅色);暗色提到 0.8(ThreadSwitcher 的 opacity-80),浅色要 0.85。Tailwind 的
@@ -791,6 +814,23 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
      笔记标签栏左端的控件在这一带里点不到。命中带从顶行之下开始(标签行高 3rem,留半 rem 余量)。 */
   .pane-resize-handle::before {
     top: 3.5rem;
+  }
+  /* 图卡工具钮(− / % / + / 放大查看)带可见边框,只走伪元素外扩(盒子长到 44 = 看得见的放大)。
+     外扩后每个钮的命中区 44 宽,24~27 宽的钮(界面字号 16/17/18px)之间 4px 的原间距会让邻居相压:
+     靠后的钮压掉靠前的,靠前那个的真实命中宽只剩 26 + 4。间距拉到 20px,最小字号档 24 + 20 = 44,
+     三档都不相压;复位钮更宽,余量更大。行尾的放大查看钮同理:右侧的 mermaid.live 链接(定位元素,
+     DOM 在后)离它只有 8px,外扩的 9px 会被压掉一截,多让出 4px。 */
+  [data-testid="mermaid-zoom-controls"] {
+    gap: 20px;
+  }
+  [data-testid="mermaid-toolbar"] {
+    gap: 20px;
+    margin-right: 0.25rem;
+  }
+  /* 导入面板的来源 tab(手机上换行成两行):每个钮 35 高,外扩到 44 后上下各伸出 4.5px,两行之间只有 4px——
+     靠后的一行压掉靠前一行的下缘(靠上一行的真实命中高只剩 37)。行间距拉到 10px,上下两行中心距 45。 */
+  [data-testid="import-source-tabs"] {
+    row-gap: 10px;
   }
 }
 

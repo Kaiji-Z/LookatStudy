@@ -494,6 +494,8 @@ const test = (name, fn) => {
   });
   // [文件, 定位标记, 期望的工具类, 说明]。图标钮(紧挨着排 / 与标签文字同组)用 touch-box 长盒子——
   // 伪元素外扩会盖住邻居;带可见底色或四周有净空的用 touch-hit——视觉尺寸一个像素都不变。
+  // 例外:带可见边框的工具钮(图卡 − / % / + / 放大查看)盒子长到 44 等于看得见的放大(隔离评审员拦下),
+  // 改用 touch-hit + 粗指针下把间距拉到 20px(见下一条测试),外扩的命中区互不相压。
   const TOUCH = [
     ["components/ThreadSwitcher.tsx", "thread-gear-${", "touch-hit", "会话齿轮(16px;盒子长宽会给每个标签加 27px,标签条膨胀把「+」滚出屏——实测踩过)"],
     ["components/ThreadSwitcher.tsx", 'data-testid="thread-new"', "touch-hit", "新建会话 +(24px,标签条末尾,右侧是行的内边距)"],
@@ -506,12 +508,45 @@ const test = (name, fn) => {
     ["App.tsx", 'data-testid="header-profile"', "touch-hit", "标题栏头像(36px 圆形,四周有净空)"],
     ["components/MapRail.tsx", 'data-testid="map-search-btn"', "touch-hit", "地图搜索药丸(约 22px 高)"],
     ["components/MapRail.tsx", "onClick={props.onOpenReview}", "touch-hit", "地图复习药丸(约 22px 高)"],
-    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomOut}", "touch-box", "图卡缩小钮(24px,4px 间距成组)"],
-    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomReset}", "touch-box", "图卡复位钮(24px)"],
-    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomIn}", "touch-box", "图卡放大钮(24px)"],
-    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-expand"', "touch-box", "图卡放大查看钮(24px,与缩放钮同排;批次 2 漏网,隔离评审指出量测没覆盖图卡后补量补上)"],
-    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-open-live"', "touch-hit", "图卡 mermaid.live 链接(一行小字,行高被缩放钮撑到 44 后上下有净空)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomOut}", "touch-hit", "图卡缩小钮(带边框,24px;粗指针下间距见下一条测试)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomReset}", "touch-hit", "图卡复位钮(带边框,24px 高)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomIn}", "touch-hit", "图卡放大钮(带边框,24px)"],
+    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-expand"', "touch-hit", "图卡放大查看钮(带边框,24px,与缩放钮同排;批次 2 漏网,隔离评审指出量测没覆盖图卡后补量补上)"],
+    ["components/artifacts/MermaidArtifact.tsx", 'data-testid="mermaid-open-live"', "touch-hit", "图卡 mermaid.live 链接(一行小字;外扩 44 高落在卡片内边距与标题行下间距里,卡片不裁切)"],
+    ["components/MapRail.tsx", 'data-testid="course-row-export"', "touch-hit", "课程行「导出」(38×19,手机上常显;批次 3b 做导入面板时补量才发现)"],
+    ["components/MapRail.tsx", 'data-testid="course-row-delete"', "touch-hit", "课程行「删除」(38×19,与「导出」相隔 10px,中心距 48)"],
+    ["components/MapRail.tsx", "onClick={() => setTab(k)}", "touch-hit", "导入来源 tab(35 高;换行后的行间距见下一条测试)"],
   ];
+  // 图卡工具钮(− / % / + / 放大查看)带可见边框:盒子长到 44 等于看得见的放大(隔离评审员:触屏下看起来应与
+  // 鼠标下一致)。只许伪元素外扩。外扩后每个钮的命中区是 44 宽,26 宽的钮中心距必须 ≥44 两个邻居才不相压
+  // (相压时靠后的钮压掉靠前的:靠前那个的真实命中宽只剩 26 + 间距)。界面字号 16/17/18px 下钮宽 24~27,
+  // 间距 20px 三档都够(最小档 24 + 20 = 44)。
+  test("T13 触屏命中区:图卡工具钮只走伪元素外扩(可见盒子不变)+ 粗指针下间距 20px", () => {
+    const ma = code(join(RENDERER, "components/artifacts/MermaidArtifact.tsx"));
+    assert.ok(!ma.includes("touch-box"), "MermaidArtifact.tsx: 出现 touch-box(带边框的工具钮盒子长到 44 = 看得见的放大)");
+    assert.ok(ma.includes('data-testid="mermaid-toolbar"'), 'MermaidArtifact.tsx: 缩放钮与放大查看钮的外层容器缺 data-testid="mermaid-toolbar"');
+    const one = (needle) => blocks.filter((x) => isCoarse(x) && x.prelude === needle);
+    for (const [sel, what] of [['[data-testid="mermaid-zoom-controls"]', "缩放钮组"], ['[data-testid="mermaid-toolbar"]', "工具钮行"]]) {
+      const b = one(sel);
+      assert.equal(b.length, 1, `index.css: (pointer: coarse) 里缺少(或重复)${what}的间距规则 ${sel}`);
+      assert.ok(/(^|[^-\\w])gap:\s*20px;/.test(b[0].body), `${what}粗指针下必须 gap: 20px(24 宽的钮中心距 44,外扩的命中区不互相压)`);
+    }
+    // 行尾的放大查看钮右侧是 mermaid.live 链接(同为定位元素,DOM 在后,只隔 8px):外扩的 9px 会被它压掉
+    const tb = one('[data-testid="mermaid-toolbar"]')[0];
+    assert.ok(/margin-right:\s*0\.25rem;/.test(tb.body), "工具钮行粗指针下必须让出右侧净空 margin-right: 0.25rem(否则放大查看钮的命中区右缘被 mermaid.live 链接压掉)");
+    // 导入来源 tab 同理:35 高的钮外扩到 44 后上下各伸 4.5px,换行后两行之间只有 4px——行间距必须拉开
+    const tabs = one('[data-testid="import-source-tabs"]');
+    assert.equal(tabs.length, 1, 'index.css: (pointer: coarse) 里缺少(或重复)导入来源 tab 的行间距规则 [data-testid="import-source-tabs"]');
+    assert.ok(/row-gap:\s*10px;/.test(tabs[0].body), "导入来源 tab 粗指针下必须 row-gap: 10px(上下两行中心距 45,外扩的命中区不互相压)");
+    // 细指针零变化:间距规则只许出现在粗指针媒体里
+    const fineTabs = blocks.filter((x) => !isCoarse(x) && x.prelude === '[data-testid="import-source-tabs"]');
+    assert.equal(fineTabs.length, 0, "细指针下也出现了导入来源 tab 的行间距规则");
+    const fine = blocks.filter((x) => !isCoarse(x) && (x.prelude === '[data-testid="mermaid-zoom-controls"]' || x.prelude === '[data-testid="mermaid-toolbar"]'));
+    assert.equal(fine.length, 0, `细指针下也出现了图卡工具钮的间距规则: ${fine.map((b) => b.prelude).join(" | ")}`);
+  });
+  test("T13 批次 3b 的真 GUI 断言在场(导入面板小控件的触屏命中区)", () => {
+    assert.ok(read(join(ROOT, "src/main/dev-harness/ui-test.ts")).includes("ui-polish: import panel's export / delete buttons and source tabs reach a 44px hit area"), "ui-test.ts: 缺导入面板触屏命中区断言");
+  });
   test("T13 触屏命中区:批次 2 清单内的小目标都挂了命中区工具类", () => {
     for (const [f, marker, cls, label] of TOUCH) {
       const src = code(join(RENDERER, f));
@@ -822,6 +857,25 @@ const test = (name, fn) => {
         assert.equal(v.toLowerCase(), String(ref[k]).toLowerCase(), `${sel}(${name} 层): ${k} 应与 :root 逐字相等(${v} ≠ ${ref[k]})`);
       }
     }
+    // 玻璃上的 text-brand 读玻璃作用域的亮 brand。上面那条浅色覆盖(html.light .text-brand → brand-dark,给白底用)
+    // 会一路落到深玻璃上:锁回去的 brand-dark(70 163 2)压在标签自己的 20% 色底上只有 4.4:1(隔离评审员指出后
+    // 逐元素实算才现形;ui-test 当时的阈值只卡 RGB 范围,4.4 也能过)。
+    const gb = blocks.filter((b) => b.prelude === `${sel} .text-brand`);
+    assert.equal(gb.length, 1, `index.css: 缺 ${sel} .text-brand 规则`);
+    assert.ok(/color:\s*rgb\(var\(--brand-rgb\)/.test(gb[0].body), "玻璃上的 text-brand 必须读 --brand-rgb(玻璃作用域里锁回的亮 brand),不是 brand-dark");
+    const gbHover = blocks.filter((b) => b.prelude.replace(/\s+/g, " ") === `${sel} .hover\\:text-brand:hover`);
+    assert.equal(gbHover.length, 1, `index.css: 缺 ${sel} .hover\\:text-brand:hover`);
+    assert.ok(/color:\s*rgb\(var\(--brand-rgb\)/.test(gbHover[0].body), "玻璃上的 hover:text-brand 同样读 --brand-rgb");
+    // 选中标签 = 亮 brand 字压在自己的 20% 色底上;玻璃底色取实测值(浅色 14 21 13)与偏亮一档的天色相位
+    const nn = (v) => String(v).trim().split(/\s+/).map(Number);
+    const glassBase = nn(glass["--brand-rgb"]);
+    for (const base of [[14, 21, 13], [40, 44, 40]]) {
+      const c = contrast(glassBase, glassBase.map((v, i) => v * 0.2 + base[i] * 0.8));
+      assert.ok(c >= AA, `左栏玻璃上选中标签(亮 brand 字 + 20% 色底,玻璃底 ${base.join(" ")})${c.toFixed(2)}:1,应 ≥4.5`);
+    }
+    const brandDark = nn(glass["--brand-dark-rgb"]);
+    const cBd = contrast(brandDark, brandDark.map((v, i) => v * 0.2 + [14, 21, 13][i] * 0.8));
+    assert.ok(cBd < AA, `对照:brand-dark 压在同一色底上应不过线(${cBd.toFixed(2)}:1)——这条断言才有分辨力`);
     // 锁回去之后,深玻璃上(取检测器实测的三种玻璃底色)的文字都要过线
     const num = (s) => s.split(/\s+/).map(Number);
     for (const bgHex of ["12220D", "2C1509", "141A26"]) {
@@ -877,6 +931,190 @@ const test = (name, fn) => {
       "ui-polish: notebook panel drops the kicker and hides its own title only when the lesson opens with the same heading",
       "ui-polish: light-theme text that failed WCAG AA now clears 4.5:1 (inactive thread tab, composer placeholder, rail tab on dark glass)",
     ]) assert.ok(ui.includes(m), `ui-test.ts: 缺「${m}」`);
+  });
+}
+
+/* ───────────────────────── T20 ───────────────────────── */
+{
+  const mod = await import("../src/renderer/lib/diagram-fit.ts").catch(() => null);
+  test("T20 fitZoom 纯函数:图比渲染区宽就缩到刚好放得下,否则保持 100%;向下取整到 1%,有下限", () => {
+    assert.ok(mod, "缺 src/renderer/lib/diagram-fit.ts");
+    const { fitZoom, FIT_MIN } = mod;
+    assert.equal(fitZoom(1358, 662), 0.48, "实测基线:图 1358 / 渲染区 662 → 0.48(此前按 100% 显示,横向滚动 1384px)");
+    assert.equal(fitZoom(400, 662), 1, "图比渲染区窄:保持 100%,不放大(放大只会糊)");
+    assert.equal(fitZoom(662, 662), 1);
+    assert.equal(fitZoom(0, 662), 1);
+    assert.equal(fitZoom(500, 0), 1);
+    assert.equal(fitZoom(NaN, 100), 1);
+    assert.equal(fitZoom(100000, 300), FIT_MIN, "极端宽的图压到下限为止");
+    for (const [svg, area] of [[1358, 662], [701, 700], [333, 334], [2000, 351], [45, 44.4], [300.01, 300]]) {
+      const z = fitZoom(svg, area);
+      assert.ok(z <= 1, `${svg}/${area}: 适屏值不得 >1`);
+      if (svg / area >= FIT_MIN) assert.ok(z * svg <= area, `${svg}/${area}: ${z}×${svg} = ${z * svg} 仍超出渲染区(亚像素余量没留够)`);
+    }
+    assert.ok(FIT_MIN > 0 && FIT_MIN < 0.3, "FIT_MIN 应在 (0, 0.3)");
+  });
+  test("T20 fitGeometry 纯函数:适屏缩放只读「与滚动条无关」的量——按无竖滚动条的宽度算,缩完仍超高(竖滚动条必然占掉一行宽度)就按扣掉滚动条的宽度重算", () => {
+    assert.ok(mod, "缺 src/renderer/lib/diagram-fit.ts");
+    const { fitZoom, fitGeometry } = mod;
+    assert.equal(typeof fitGeometry, "function", "缺 fitGeometry");
+    const H = 474.5; // 渲染区内容限高:max-h 500px − 上下内边距 12px×2(界面字号 16px 档)
+    const g = (svgWidth, svgHeight, fullWidth, scrollbarWidth, maxScrollHeight = H) => fitGeometry({ svgWidth, svgHeight, fullWidth, scrollbarWidth, maxScrollHeight });
+    // 矮图:缩完不超高,没有竖滚动条,按整宽算
+    assert.deepEqual(g(1358, 200, 662, 8), { zoom: 0.48, vScroll: false });
+    assert.deepEqual(g(400, 200, 662, 8), { zoom: 1, vScroll: false });
+    // 高图:缩完仍超高 → 竖滚动条在场,按 662 − 8 算
+    assert.deepEqual(g(1358, 1100, 662, 8), { zoom: fitZoom(1358, 654), vScroll: true });
+    // 叠加式滚动条(不占宽)与不限高:都按整宽算
+    assert.deepEqual(g(1358, 1100, 662, 0), { zoom: 0.48, vScroll: true });
+    assert.deepEqual(g(1358, 1100, 662, 8, Infinity), { zoom: 0.48, vScroll: false });
+    // 网格:①朴素做法(量 clientWidth → 算缩放 → 内容变高 → 滚动条出没 → clientWidth 变)在一条窄带里来回翻转,确有其事
+    //      (4620 组合里 27 组永不收敛);②fitGeometry 的答案放进「滚动条真出没之后」的宽度里从不横向溢出
+    //      (决定不读滚动条,所以不会翻转)。
+    let oscillates = 0;
+    let checked = 0;
+    for (let w = 200; w <= 1800; w += 37) {
+      for (let h = 40; h <= 1400; h += 13) {
+        let cw = 662;
+        const tail = [];
+        for (let i = 0; i < 12; i++) {
+          cw = 662 - (h * fitZoom(w, cw) > H ? 8 : 0);
+          if (i >= 6) tail.push(cw);
+        }
+        if (!tail.every((v) => v === tail[0])) oscillates++;
+        const r = g(w, h, 662, 8);
+        const realW = 662 - (h * r.zoom > H ? 8 : 0);
+        assert.ok(w * r.zoom <= realW + 1e-6, `${w}×${h}: 适屏 ${r.zoom} 之后宽 ${w * r.zoom} 仍超出实际可用的 ${realW}`);
+        assert.equal(r.vScroll, h * fitZoom(w, 662) > H, `${w}×${h}: 竖滚动条的判断只许读无滚动条时的几何`);
+        checked++;
+      }
+    }
+    assert.ok(checked > 1000 && oscillates > 0, `网格应覆盖上千组合,且其中确有朴素做法来回翻转的组合(实际 ${checked} / ${oscillates})——否则这条测试没有证明力`);
+  });
+  test("T20 图卡默认适屏:缩放状态 null = 适屏(不再默认 1),重置回适屏,渲染区宽度用 ResizeObserver 跟随", () => {
+    const src = code(join(RENDERER, "components/artifacts/MermaidArtifact.tsx"));
+    assert.ok(/import\s*\{[^}]*fitGeometry[^}]*\}\s*from\s*"[^"]*lib\/diagram-fit(\.js|\.ts)?"/.test(src), "MermaidArtifact.tsx: 未引入 fitGeometry");
+    assert.ok(/useState<number \| null>\(null\)/.test(src), "缩放状态应为 number | null,初值 null(= 适屏)");
+    assert.ok(!/const \[zoom, setZoom\] = useState\(1\)/.test(src), "缩放初值不再是 1(宽图按 100% 显示会被裁)");
+    assert.ok(/setZoom\(null\)/.test(src), "重置应回到适屏(null)");
+    const body = src.split("\n").filter((l) => !/^\s*(import\b|\/\/|\*|\/\*)/.test(l)).join("\n");
+    assert.ok(/fitGeometry\(\{\s*svgWidth:\s*svgSize\.width,/.test(body), "组件里要用 svg 自然宽 × 渲染区可用宽算适屏值");
+    assert.ok(/new ResizeObserver\(/.test(src), "渲染区宽度要跟 ResizeObserver(拖栏宽 / 切档位后适屏值跟着变)");
+    // 渲染区宽度不许量 clientWidth:它随竖滚动条出没变,拿它定缩放会和内容宽高互相反馈(见上一条纯函数测试)
+    assert.ok(!/clientWidth/.test(body), "MermaidArtifact.tsx: 出现 clientWidth(随竖滚动条出没变,适屏会逐帧翻转);应量外盒 getBoundingClientRect().width 再扣边框与内边距");
+    assert.ok(/getBoundingClientRect\(\)\.width/.test(body), "渲染区宽度应量外盒(与滚动条无关)");
+    assert.ok(/observe\(\w+,\s*\{\s*box:\s*"border-box"\s*\}\)/.test(src), "ResizeObserver 应按 border-box 观察(内容盒随滚动条出没变)");
+    const sw = code(join(RENDERER, "lib/scrollbar-width.ts"));
+    assert.ok(/overflow:scroll/.test(sw) && /offsetWidth\s*-\s*\w+\.clientWidth/.test(sw), "lib/scrollbar-width.ts: 应是探针量法(overflow:scroll 的隐藏探针,offsetWidth − clientWidth)");
+    assert.ok(/classicScrollbarWidth\(\)/.test(body), "MermaidArtifact.tsx: 应取经典滚动条宽度 classicScrollbarWidth()");
+    // 适屏时图不得超出渲染区:外层撑开尺寸必须按「生效缩放」算
+    assert.ok(/width:\s*svgSize \? svgSize\.width \* effZoom : "auto"/.test(src) && /height:\s*svgSize \? svgSize\.height \* effZoom : "auto"/.test(src), "外层撑开尺寸必须按生效缩放 effZoom 算");
+    // 重置钮的提示不再是「重置缩放」(默认值已经是适屏):mermaid 卡用专属键,概念图卡仍用共享键
+    assert.ok(src.includes('t("artifact.mermaid.fit")'), "重置钮的提示应为「适应宽度」(artifact.mermaid.fit)");
+  });
+  test("T20 批次 3b 的真 GUI 断言在场(宽图卡首渲无横滚 / 仍可放大 / 重置回适屏)", () => {
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    assert.ok(ui.includes("ui-polish: a diagram wider than its card fits on first render"), "ui-test.ts: 缺宽图卡适屏断言");
+  });
+}
+
+/* ───────────────────────── T21 ───────────────────────── */
+{
+  const src = code(join(RENDERER, "App.tsx"));
+  const a = src.indexOf("function ReviewDrawer(");
+  const b = src.indexOf("function ErrorBanner(", a);
+  const drawer = a >= 0 && b > a ? src.slice(a, b) : "";
+  test("T21 复习抽屉层级:有到期项时到期区是主行动(品牌 3D、课名不截断、排在最前),交错复习退为中性次级;没有到期项时交错复习才是主行动;每行章节都显示进度条且 0% 不画存根", () => {
+    assert.ok(drawer.length > 1000, "App.tsx: 找不到 ReviewDrawer 函数体");
+    const idx = drawer.indexOf("data-testid={`review-overdue-");
+    assert.ok(idx >= 0, "App.tsx: 找不到到期课快捷按钮");
+    const tag = enclosingOpenTag(drawer, idx);
+    assert.ok(/\bbtn-3d-brand\b/.test(tag), "到期课快捷按钮应为品牌主按钮 btn-3d-brand(有到期项时抽屉的主行动)");
+    assert.ok(!/\btruncate\b/.test(tag) && !/max-w-\[140px\]/.test(tag), "到期课快捷按钮不得截断课名(truncate / max-w-[140px])");
+    assert.ok(/\btext-left\b/.test(tag) && /\bmax-w-full\b/.test(tag), "到期课按钮文字左对齐、最宽占满一行(长课名换行而不是省略)");
+    assert.ok(/className=\{`\$\{hasOverdue \? "btn-3d-neutral" : "btn-3d-brand"\}/.test(drawer), "交错复习按钮:有到期项时中性次级、没有到期项时品牌主行动");
+    // 容器不能叫 review-overdue-*:既有 ui-test 用 [data-testid^="review-overdue-"] 取第一颗到期课按钮
+    const block = drawer.indexOf('data-testid="review-due-block"');
+    assert.ok(block >= 0 && block < drawer.indexOf('data-testid="review-interleave"'), "到期区必须排在交错复习之前");
+    assert.ok(!drawer.includes("startedInSec.length > 0 && ("), "章节进度条不得只在「有已开始的课」时出现(0% 行也要有,右缘才齐)");
+    assert.ok(!drawer.includes("Math.max(3, pct)"), "进度条填充不得有 3% 存根(0% 就该是空槽)");
+    assert.ok(/width: `\$\{pct\}%`/.test(drawer), "进度条填充宽度应等于掌握度百分比");
+    assert.ok(drawer.includes('data-testid="review-section-progress"'), '章节行缺 data-testid="review-section-progress"(GUI 断言的读数点)');
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T21 批次 3b 的真 GUI 断言在场(复习抽屉层级)", () => {
+    assert.ok(ui.includes("ui-polish: review drawer puts due lessons first"), "ui-test.ts: 缺复习抽屉层级断言");
+  });
+}
+
+/* ───────────────────────── T22 ───────────────────────── */
+{
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const cr = (f, b) => { const x = lum(f), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // 最坏情形:月亮(截图众数色 ≈ 240)正压在文字下面。底衬 = surface-rail(#08090B)按不透明度叠在月亮上
+  const overMoon = (sheet, text) => {
+    const base = [8, 9, 11].map((s) => sheet * s + (1 - sheet) * 240);
+    return cr(base.map((b) => text * 255 + (1 - text) * b), base);
+  };
+  test("T22 导入面板底衬:按「月亮正压在文字下面」的最坏情形算,底衬不透明度 × 文字不透明度两道闸都过 4.5,且缺任一道都不过", () => {
+    assert.ok(overMoon(0.84, 0.6) >= 4.5, `表单底衬 84% + 60% 白字只有 ${overMoon(0.84, 0.6).toFixed(2)}:1`);
+    assert.ok(overMoon(0.78, 0.6) >= 4.5, `课程行底衬 78% + 60% 白字只有 ${overMoon(0.78, 0.6).toFixed(2)}:1`);
+    assert.ok(overMoon(0.84, 0.55) >= 4.5, `输入框占位符(84% 底衬 + 55% 白字)只有 ${overMoon(0.84, 0.55).toFixed(2)}:1`);
+    assert.ok(overMoon(0, 0.9) < 4.5, "没有底衬时连 90% 白字都不过(改前实测 1.4–2.4:1)——这条证明底衬这道闸不能省");
+    assert.ok(overMoon(0.55, 0.6) < 4.5, "顶栏那种 55% 玻璃不够(月亮透上来只剩 2.9:1)——这条证明底衬不透明度不是随手定的");
+    assert.ok(overMoon(0.84, 0.4) < 4.5, "84% 底衬配 40% 白字也不过——这条证明文字透明度这道闸不能省");
+  });
+  test("T22 导入面板底衬:.rail-sheet / .rail-sheet-row 两条底衬规则在场;面板内白字透明度不低于 60%(占位符 55%);表单挂 rail-sheet、课程行与虚线按钮挂 rail-sheet-row;容器挂 rail-glass", () => {
+    const blocks = cssBlocks(read(join(RENDERER, "index.css")));
+    const sheet = blocks.filter((x) => x.prelude === ".rail-sheet");
+    const row = blocks.filter((x) => x.prelude === ".rail-sheet-row");
+    assert.equal(sheet.length, 1, "index.css: 缺 .rail-sheet 规则(或重复)");
+    assert.equal(row.length, 1, "index.css: 缺 .rail-sheet-row 规则(或重复)");
+    assert.ok(/background:\s*rgb\(var\(--surface-rail-rgb\) \/ 0\.84\)/.test(sheet[0].body), ".rail-sheet 的底衬应为 rgb(var(--surface-rail-rgb) / 0.84)");
+    assert.ok(/background:\s*rgb\(var\(--surface-rail-rgb\) \/ 0\.78\)/.test(row[0].body), ".rail-sheet-row 的底衬应为 rgb(var(--surface-rail-rgb) / 0.78)");
+    assert.ok(/backdrop-filter:\s*blur\(/.test(sheet[0].body) && /backdrop-filter:\s*blur\(/.test(row[0].body), "两条底衬都要 backdrop-filter blur(把月亮、云的边缘糊开)");
+    // 函数体范围按原文定位:stripComments 会把 accept="audio/*" 里的 /* 当成块注释开头,吞掉后面直到下一个 */ 的所有行
+    const raw = read(join(RENDERER, "components/MapRail.tsx"));
+    const a = raw.indexOf("function ImportPanel(");
+    assert.ok(a >= 0, "MapRail.tsx: 找不到 ImportPanel");
+    const end = raw.indexOf("function MapSkyCanvas(", a);
+    assert.ok(end > a, "MapRail.tsx: 找不到 ImportPanel 之后的 MapSkyCanvas(函数边界变了?)");
+    const mr = stripComments(raw);
+    const body = stripComments(raw.slice(a, end));
+    const ph = [...body.matchAll(/placeholder:text-white\/(\d+)/g)].map((m) => Number(m[1]));
+    const rest = body.replace(/placeholder:text-white\/\d+/g, "");
+    const alphas = [...rest.matchAll(/text-white\/(\d+)/g)].map((m) => Number(m[1]));
+    assert.ok(alphas.length >= 8, `MapRail.tsx: ImportPanel 里应有一批 text-white/NN(实际 ${alphas.length})`);
+    assert.ok(Math.min(...alphas) >= 60, `导入面板的白字透明度不得低于 60%(最低 ${Math.min(...alphas)};${overMoon(0.84, Math.min(...alphas) / 100).toFixed(2)}:1)`);
+    assert.ok(ph.length >= 1 && Math.min(...ph) >= 55, `导入面板输入框占位符透明度不得低于 55%(实际 ${ph.join(",") || "无"})`);
+    assert.ok(/className="[^"]*\brail-sheet\b/.test(body), "导入表单的外层应挂 .rail-sheet");
+    assert.ok((body.match(/\brail-sheet-row\b/g) ?? []).length >= 2, "课程行容器(选中 / 未选中共用)与虚线导入按钮都应挂 .rail-sheet-row");
+    assert.ok(/data-testid="course-row" className=\{`[^`]*\brail-sheet-row\b/.test(body), "课程行容器的 className 里要有 rail-sheet-row(两种选中状态共用同一个底衬)");
+    assert.ok(/border-dashed[^`]*\brail-sheet-row\b|\brail-sheet-row\b[^`]*border-dashed/.test(body), "虚线导入按钮要挂 rail-sheet-row");
+    const container = mr.slice(0, a).match(/<div[^>]*data-testid="import-panel"[^>]*>/);
+    assert.ok(container && /\brail-glass\b/.test(container[0]), '导入面板容器应有 data-testid="import-panel" 并挂 rail-glass(浅色模式下 text-brand 锁回亮色;改前选中课程的标题实测 1.4:1)');
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T22 批次 3b 的真 GUI 断言在场(导入面板每段文字都坐在 ≥78% 暗底衬上)", () => {
+    assert.ok(ui.includes("ui-polish: every text in the import panel sits on a dark backing"), "ui-test.ts: 缺导入面板底衬断言");
+  });
+}
+
+/* ───────────────────────── T23 ───────────────────────── */
+{
+  const src = code(join(RENDERER, "components/ExamView.tsx"));
+  const a = src.indexOf('data-testid="exam-result"');
+  const body = a >= 0 ? src.slice(a, src.indexOf("return null;", a)) : "";
+  test("T23 考试结算页对齐轴:标题区(星数 / 总分 / 正确率)与列表同一条左缘,底部按钮行右对齐(与答题页「下一题」同轴)", () => {
+    assert.ok(body.length > 500, "ExamView.tsx: 找不到结算页");
+    assert.ok(!/flex flex-col items-center/.test(body), "结算页标题区不得居中(和下面的左对齐列表是两条轴)");
+    assert.ok(!/\bjustify-center\b/.test(body), "结算页不得有居中的行(底部按钮行应右对齐,与答题页的「下一题」同轴)");
+    assert.ok(/className="[^"]*\bjustify-end\b[^"]*"[^>]*>\s*<button[^>]*data-testid="exam-retry-btn"/.test(body), "结算页底部按钮行应 justify-end");
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T23 批次 3b 的真 GUI 断言在场(考试结算页对齐轴)", () => {
+    assert.ok(ui.includes("ui-polish: exam result page keeps one alignment axis"), "ui-test.ts: 缺结算页对齐轴断言");
   });
 }
 

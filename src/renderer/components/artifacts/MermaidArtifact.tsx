@@ -10,11 +10,15 @@
  *   3. 失败 → fallback 显示源码(可复制到 mermaid.live)
  *
  * 交互:缩放(+/- 按钮 + Ctrl+滚轮)+ 可滚动视口(内容大时双向滚动,不限死高度)
+ * 默认缩放 = 适屏(ui-polish 批次 3b):图比渲染区宽就缩到刚好放得下(lib/diagram-fit.ts),
+ * 此前一律 100%,宽图被裁要先横向滚动才看得全;重置回适屏。
  */
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Workflow, AlertTriangle, Maximize2 } from "lucide-react";
 import { useLang } from "../../lib/i18n.js";
 import { renderMermaid } from "../../lib/lazy-mermaid.js";
+import { fitGeometry } from "../../lib/diagram-fit.js";
+import { classicScrollbarWidth } from "../../lib/scrollbar-width.js";
 import { DiagramViewerModal } from "./DiagramViewerModal.js";
 import { CanvasStage } from "../CanvasStage.js";
 
@@ -76,8 +80,35 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
   }, []);
   // 渲染后测量到的 svg 实际尺寸(用于撑开滚动区,让 scale 后能滚动看到全部)
   const [svgSize, setSvgSize] = useState<{ width: number; height: number } | null>(null);
-  // 缩放等级:1 = 原始尺寸。< 1 缩小看全貌,> 1 放大看细节
-  const [zoom, setZoom] = useState(1);
+  // 缩放等级:null = 适屏(默认:图比渲染区宽就缩到刚好放得下,渲染区变宽变窄跟着变);
+  // 数字 = 用户手动定的(按钮 / Ctrl+滚轮)。> 1 放大看细节
+  const [zoom, setZoom] = useState<number | null>(null);
+  // 适屏要用的渲染区几何:没有竖滚动条时的可用宽度(不含边框与内边距)/ 经典滚动条宽度 / 内容限高。
+  // 拖栏宽、切档位、改字号都会变,ResizeObserver 跟随。
+  const [area, setArea] = useState<{ fullWidth: number; scrollbarWidth: number; maxScrollHeight: number } | null>(null);
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const px = (a: string, b: string) => (parseFloat(a) || 0) + (parseFloat(b) || 0);
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const next = {
+        // 量外盒再扣边框与内边距,不量 clientWidth:它随竖滚动条出没变,拿它定缩放会和内容宽高
+        // 互相反馈(又宽又高的图在一条窄带里逐帧翻转,见 lib/diagram-fit.ts fitGeometry)
+        fullWidth: el.getBoundingClientRect().width - px(cs.borderLeftWidth, cs.borderRightWidth) - px(cs.paddingLeft, cs.paddingRight),
+        scrollbarWidth: classicScrollbarWidth(),
+        maxScrollHeight: cs.maxHeight === "none" ? Infinity : parseFloat(cs.maxHeight) - px(cs.paddingTop, cs.paddingBottom),
+      };
+      setArea((prev) => (
+        prev && prev.fullWidth === next.fullWidth && prev.scrollbarWidth === next.scrollbarWidth && prev.maxScrollHeight === next.maxScrollHeight ? prev : next
+      ));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el, { box: "border-box" });
+    return () => ro.disconnect();
+  }, []);
   /* 手势分界(v0.11):内联区只留原生滚动(不再 pinch-zoom 放行浏览器页面缩放,也去掉了
      旧 useDragPan —— 它在 mousedown 里 preventDefault,Chromium 触屏 tap 的合成
      mousedown 被取消会吞掉后续 click,导致"点图开弹窗"在手机上永远不触发)。
@@ -134,17 +165,34 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
 
   const liveUrl = `https://mermaid.live/edit#${encodeURIComponent(code)}`;
 
-  const zoomIn = useCallback(() => setZoom((z) => Math.min(MAX_ZOOM, +(z + ZOOM_STEP).toFixed(2))), []);
-  const zoomOut = useCallback(() => setZoom((z) => Math.max(MIN_ZOOM, +(z - ZOOM_STEP).toFixed(2))), []);
-  const zoomReset = useCallback(() => setZoom(1), []);
+  // 生效缩放:用户没手动定过就是适屏值
+  const fit = svgSize && area
+    ? fitGeometry({ svgWidth: svgSize.width, svgHeight: svgSize.height, ...area }).zoom
+    : 1;
+  const effZoom = zoom ?? fit;
+  // 缩小的下限:手动缩放不必低于 MIN_ZOOM;适屏值本身更小时以适屏值为底
+  const minZoom = Math.min(MIN_ZOOM, fit);
+  const fitRef = useRef(1);
+  const effRef = useRef(1);
+  fitRef.current = fit;
+  effRef.current = effZoom;
+  const stepZoom = useCallback((delta: number) => {
+    setZoom((z) => {
+      const floor = Math.min(MIN_ZOOM, fitRef.current);
+      return Math.min(MAX_ZOOM, Math.max(floor, +((z ?? fitRef.current) + delta).toFixed(2)));
+    });
+  }, []);
+  const zoomIn = useCallback(() => stepZoom(ZOOM_STEP), [stepZoom]);
+  const zoomOut = useCallback(() => stepZoom(-ZOOM_STEP), [stepZoom]);
+  // 重置 = 回到适屏(撤销手动缩放)
+  const zoomReset = useCallback(() => setZoom(null), []);
 
   // Ctrl + 滚轮缩放(不干扰普通页面滚动)
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
-    setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +(z + delta).toFixed(2))));
-  }, []);
+    stepZoom(e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP);
+  }, [stepZoom]);
 
   /** 裸 svg(自然尺寸,无缩放):内联经外层 scale 包裹;canvas 变体直接给 CanvasStage。 */
   const svgBody =
@@ -187,14 +235,15 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             {TYPE_LABELS[d.diagramType] ?? d.diagramType}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-        {/* 缩放控制(仅渲染成功时显示) */}
+        <div className="flex items-center gap-1.5 shrink-0" data-testid="mermaid-toolbar">
+        {/* 缩放控制(仅渲染成功时显示)。四个工具钮带可见边框,命中区只走伪元素外扩(.touch-hit)——
+            盒子长到 44 等于看得见的放大;粗指针下由 index.css 把间距拉到 20px,外扩的命中区互不相压 */}
         {state.status === "rendered" && (
           <div className="flex items-center gap-1" data-testid="mermaid-zoom-controls">
             <button
               onClick={zoomOut}
-              disabled={zoom <= MIN_ZOOM}
-              className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
+              disabled={effZoom <= minZoom}
+              className="touch-hit w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
               title={t("artifact.zoomOut")}
               data-testid="mermaid-zoom-out"
             >
@@ -202,16 +251,16 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             </button>
             <button
               onClick={zoomReset}
-              className="touch-box px-1.5 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 text-caption font-bold tabular-nums"
-              title={t("artifact.zoomReset")}
+              className="touch-hit px-1.5 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 text-caption font-bold tabular-nums"
+              title={t("artifact.mermaid.fit")}
               data-testid="mermaid-zoom-reset"
             >
-              {Math.round(zoom * 100)}%
+              {Math.round(effZoom * 100)}%
             </button>
             <button
               onClick={zoomIn}
-              disabled={zoom >= MAX_ZOOM}
-              className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
+              disabled={effZoom >= MAX_ZOOM}
+              className="touch-hit w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
               title={t("artifact.zoomIn")}
               data-testid="mermaid-zoom-in"
             >
@@ -226,7 +275,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             data-testid="mermaid-expand"
             aria-label={t("artifact.viewer.open")}
             data-tooltip={t("artifact.viewer.open")}
-            className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 flex items-center justify-center"
+            className="touch-hit w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 flex items-center justify-center"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -246,11 +295,13 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
           内联区不吃捏合手势(touchAction pan-x pan-y 只放行滚动;浏览器页面缩放已被
           viewport 禁掉)—— 手机点图面进弹窗操作手势。 */}
       <div
+        ref={areaRef}
         onClick={() => { if (state.status === "rendered") setExpanded(true); }}
         onWheel={handleWheel}
         className="bg-surface-0/40 rounded-lg p-3 overflow-auto min-h-[120px] max-h-[500px] select-none"
         style={{ touchAction: "pan-x pan-y" }}
         data-testid="mermaid-render-area"
+        data-zoom-mode={zoom == null ? "fit" : "manual"}
         data-noswipe="" /* 内联横向滚动与 T3 切栏滑动手势互斥:图上滑动不切栏 */
       >
         {state.status === "loading" && (
@@ -260,16 +311,16 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
           </div>
         )}
         {state.status === "rendered" && (
-          // 外层固定原始尺寸撑开滚动区(同 conceptmap 方案):
-          // 有明确 width/height,margin auto 居中不会裁内容(inline-block 无明确尺寸会裁)。
+          // 外层按「生效缩放」后的尺寸撑开滚动区(同 conceptmap 方案):有明确 width/height,margin auto 居中
+          // 不会裁内容(inline-block 无明确尺寸会裁)。适屏时这个尺寸不超出渲染区,所以没有滚动条。
           <div
             style={{
-              width: svgSize ? svgSize.width * zoom : "auto",
-              height: svgSize ? svgSize.height * zoom : "auto",
+              width: svgSize ? svgSize.width * effZoom : "auto",
+              height: svgSize ? svgSize.height * effZoom : "auto",
               margin: "0 auto",
             }}
           >
-            <div style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>
+            <div style={{ transform: `scale(${effZoom})`, transformOrigin: "top left" }}>
               {svgBody}
             </div>
           </div>

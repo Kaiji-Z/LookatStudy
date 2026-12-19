@@ -302,12 +302,12 @@ export function MapRail(props: MapRailProps & { fullWidth?: boolean; width?: num
             </div>
             <div className="flex items-center justify-end gap-1.5 mt-1.5 text-caption">
               {/* 课程搜索入口:打开全栏搜索面板(树状导航 + 标题/全文过滤)。 */}
-              <button onClick={() => setSearchOpen(true)} data-testid="map-search-btn" className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10 transition-colors">
+              <button onClick={() => setSearchOpen(true)} data-testid="map-search-btn" className="touch-hit flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/5 ring-1 ring-white/10 hover:bg-white/10 transition-colors">
                 <Search className="w-3 h-3 text-white/50" />
                 <span className="font-bold text-white/60">{t("map.search.label")}</span>
               </button>
               {/* 复习入口:文字常驻(只给图标用户不知道是什么),有待复习时高亮 + 数字 */}
-              <button onClick={props.onOpenReview} className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full transition-colors ${props.dueCount > 0 ? "bg-review/20 ring-1 ring-review/30 hover:bg-review/30" : "bg-white/5 ring-1 ring-white/10 hover:bg-white/10"}`} data-testid="map-review-badge">
+              <button onClick={props.onOpenReview} className={`touch-hit flex items-center gap-1 px-1.5 py-0.5 rounded-full transition-colors ${props.dueCount > 0 ? "bg-review/20 ring-1 ring-review/30 hover:bg-review/30" : "bg-white/5 ring-1 ring-white/10 hover:bg-white/10"}`} data-testid="map-review-badge">
                 <BookOpen className={`w-3 h-3 ${props.dueCount > 0 ? "text-review" : "text-white/50"}`} />
                 <span className={`font-bold ${props.dueCount > 0 ? "text-review" : "text-white/60"}`}>{t("map.review.label")}</span>
                 {props.dueCount > 0 && (

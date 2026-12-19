@@ -107,7 +107,7 @@ npm run verify:core       # 134 pure-Node/tsx logic test suites (feat/ui-polish 
 
 
 npm run self-test         # electron main DB-layer self-check → .self-test-result.json (headless)
-npm run ui-test           # real-GUI verification (headless Electron, 80+ DOM assertions(按分支浮动);incl. proposal undo IPC roundtrip(applied→undo→state restored+double-undo rejected,v0.41);incl. shimeji 第七形态四断言(importZip→角色清单→confirmImport→list→activate→getFrame 协议全流程/设置页第七形态选择项+区块+导入卡/形态切 shimeji→cp-form-shimeji+帧渲染器挂载/删包回落)+incl. companion-pack M2 全链(cut→apply→渲染→行为复跑→持久化→按 id 删回落)+incl. companion v3 single creature (rail home zone after course pick + composer focus flies to chat zone w/ win.focus() for real focus events + read-aloud talking → notebook zone + T3 pane-switch persistence + form live-switch) + a11y + reactive i18n + cold-start gating + empty-start course gating (no auto-select, manual pick, delete→empty-state) + boot guide (引导屏出现/三问向导走完入库+boot_done/不重播/resume_last 一键恢复/右栏回顾两态) + course search (tree nav + title filter + jump) + incl. ui-polish 批次 1(真键盘事件走 webContents.sendInputEvent——回车须补一个 char 事件才有 keypress:Tab 停靠会话标签/方向键换标签并激活/回车选中;焦点环不改圆角探针;工具错误=摘要+折叠原文;对话流 role=log;CDP `Emulation.setEmulatedMedia` 模拟 prefers-reduced-motion→跳转消息滚动瞬时、对照趟动画;**kokoro 就绪时**另跑真朗读跟句:讲解视口临时压到 150px 逼出跟句滚动,按原生 scroll 事件分段——reduce 下每次跟句只有 1 次事件(瞬时跳变),同趟原生平滑滚动标定 ≥8 次/段证明探针看得见动画,不模拟的对照趟逐帧连发;高亮文本读 `CSS.highlights.get("cp-reading")` 首个 Range 的原文,朗读态按钮 testid 是 node-content-speak-active) + start-learning action-label bubble (no prompt leak) + seed bilingual 🌐 switcher + post-reveal choices + competence badges + due/interleave/dashboard + start-here cue + exam answering integrity (option display order matches grading, click correct text → 3/3, long prompt stays in viewport) + voice tiers (mic click→voice mode→hold→release→review/error panel→continue-say append(issue #20,追加不截断+错误重试保文本;假设备正弦音转不出成功文本,续录环节 best-effort,接线由 verify-voice-append T8 源级守卫锁)→back to keyboard, 设置页语音按钮组(朗读 Edge/本地/系统/自定义,听写 本地/自定义)+ whisper 模型下拉 + 讲解 🔊;**语音 ready 双分支要模型对 ui-test 可见**:deps.dataDir 被 2026-09-12 隔离进 %TEMP%\lookatstudy-uitest-files,speech:getModelStatus 读它——开发机做一次 junction 即激活:`cmd /c mklink /J %TEMP%\lookatstudy-uitest-files\speech-models %APPDATA%\lookatstudy\speech-models`,激活后 ASR 真跑 Whisper、朗读走 kokoro 本地环(不激活则恒走 model-missing/网络依赖分支);摘除只许 `rmdir` 或 PowerShell `(Get-Item <路径>).Delete()`——**绝不能 `rm -rf`**,会顺着 junction 删进真模型目录)) + shiki 代码高亮(讲解区代码围栏 .shiki 节点 + 双主题 CSS 翻转 computed color 变化))
+npm run ui-test           # real-GUI verification (headless Electron, 80+ DOM assertions(按分支浮动);incl. proposal undo IPC roundtrip(applied→undo→state restored+double-undo rejected,v0.41);incl. shimeji 第七形态四断言(importZip→角色清单→confirmImport→list→activate→getFrame 协议全流程/设置页第七形态选择项+区块+导入卡/形态切 shimeji→cp-form-shimeji+帧渲染器挂载/删包回落)+incl. companion-pack M2 全链(cut→apply→渲染→行为复跑→持久化→按 id 删回落)+incl. companion v3 single creature (rail home zone after course pick + composer focus flies to chat zone w/ win.focus() for real focus events + read-aloud talking → notebook zone + T3 pane-switch persistence + form live-switch) + a11y + reactive i18n + cold-start gating + empty-start course gating (no auto-select, manual pick, delete→empty-state) + boot guide (引导屏出现/三问向导走完入库+boot_done/不重播/resume_last 一键恢复/右栏回顾两态) + course search (tree nav + title filter + jump) + incl. ui-polish 批次 1(真键盘事件走 webContents.sendInputEvent——回车须补一个 char 事件才有 keypress:Tab 停靠会话标签/方向键换标签并激活/回车选中;焦点环不改圆角探针;工具错误=摘要+折叠原文;对话流 role=log;CDP `Emulation.setEmulatedMedia` 模拟 prefers-reduced-motion→跳转消息滚动瞬时、对照趟动画;**kokoro 就绪时**另跑真朗读跟句:讲解视口临时压到 150px 逼出跟句滚动,按原生 scroll 事件分段——reduce 下每次跟句只有 1 次事件(瞬时跳变),同趟原生平滑滚动标定 ≥8 次/段证明探针看得见动画,不模拟的对照趟逐帧连发;高亮文本读 `CSS.highlights.get("cp-reading")` 首个 Range 的原文,朗读态按钮 testid 是 node-content-speak-active) + start-learning action-label bubble (no prompt leak) + seed bilingual 🌐 switcher + post-reveal choices + competence badges + due/interleave/dashboard + start-here cue + exam answering integrity (option display order matches grading, click correct text → 3/3, long prompt stays in viewport) + voice tiers (mic click→voice mode→hold→release→review/error panel→continue-say append(issue #20,追加不截断+错误重试保文本;假设备正弦音转不出成功文本,续录环节 best-effort,接线由 verify-voice-append T8 源级守卫锁)→back to keyboard, 设置页语音按钮组(朗读 Edge/本地/系统/自定义,听写 本地/自定义)+ whisper 模型下拉 + 讲解 🔊;**语音 ready 双分支要模型对 ui-test 可见**:deps.dataDir 被 2026-09-12 隔离进 %TEMP%\lookatstudy-uitest-files,speech:getModelStatus 读它——开发机做一次 junction 即激活:`cmd /c mklink /J %TEMP%\lookatstudy-uitest-files\speech-models %APPDATA%\lookatstudy\speech-models`,激活后 ASR 真跑 Whisper、朗读走 kokoro 本地环(不激活则恒走 model-missing/网络依赖分支);摘除只许 `rmdir` 或 PowerShell `(Get-Item <路径>).Delete()`——**绝不能 `rm -rf`**,会顺着 junction 删进真模型目录)) + incl. ui-polish 批次 2(设置页字号三档:大 18px / 小 16px 且标题栏 A- 禁用 / 恢复成进来时的档;**CDP `Emulation.setTouchEmulationEnabled` 仿真粗指针**(`setEmulatedMedia` 的 features 覆盖不了 pointer,实测)→ 清单内目标命中盒逐个实测 ≥44×44、图标字形不变、伪元素外扩目标盒子不变、标签条宽度不变、细指针下点得到的「+」粗指针下不被挤出、齿轮与代码复制钮 opacity=1,关掉仿真逐像素复原;**CDP `Emulation.setSafeAreaInsetsOverride` 喂刘海屏 inset** → 标题栏整体垫高 47(内容行高度不变)、中栏底衬 34、输入卡上移 34,清零后逐像素复原) + shiki 代码高亮(讲解区代码围栏 .shiki 节点 + 双主题 CSS 翻转 computed color 变化))
 npm run lint              # oxlint
 npm run shots             # capture README screenshots (7 scenes × zh+en) → docs/screenshots/ + docs/screenshots/en/ (headless window, temp DB, real .env LLM; GPU stays ON for capturePage; exam scene waits out minutes-long KC-backfill generation via Node-side polling — js() has a 30s cap)
 npx tsc --noEmit                       # typecheck renderer
@@ -265,13 +265,77 @@ item CRUD), `useFontSize` (3-tier A-/A+), `useLang` (reactive i18n subscription)
 - **Tests that import `schema.sql?raw`**: tsx can't resolve `?raw` — services that transitively import schema via `srs.ts` must use static imports in production, but the import chain must not reach `schema.ts` from verify scripts that don't use the DB.
 - **React 19 StrictMode double-invokes state updaters.** Any accumulator over a stream must be a pure function (return new arrays/objects, never `x += y` mutation). `verify-stream-parts.mjs` has the T1b regression test — keep it.
 
+## UI/UX polish audit & backlog (feat/ui-polish, 2026-12-19)
+
+VERIFICATION.md「Trigger → Diagnosis Pipeline」第 4–6 步的落盘:一张表管到底,状态随批次更新。
+证据标记:**✔** = 逐行读码或实机量测核过;**◇** = 隔离评审子代理的报告(评审 A 设计评审 / 评审 B 检测器 / 批次验收评审员,三者互不可见、都不看代码)。
+状态:✅ 已修(注明批次与守卫)/ 🔧 进行中 / ⏳ 排入批次 / ⏸ 待用户拍板 / ↩ 初判不成立已收回。
+基线:impeccable 评审 **25/40**(P0=2 P1=3 P2=3 P3=1;快照在 `.impeccable/critique/2026-12-19T01-40-33Z__src-renderer-app-tsx.md`,git 排除区)。
+
+### 缺口清单
+
+| 级别 | 问题 | 证据 | 状态 |
+|---|---|---|---|
+| P0 | 会话标签页是不可聚焦的 `div`(键盘只能靠 Ctrl+Tab) | `ThreadSwitcher.tsx` ✔ | ✅ 批次 1(verify-ui-polish T1 + ui-test 真键盘事件) |
+| P1 | 全局焦点环给元素写死 `border-radius: 4px`(未分层,压过所有 Tailwind 圆角) | `index.css` ✔;ui-test 圆角探针 `9999px → 4px` | ✅ 批次 1(T2) |
+| P1 | 暗色主题下 `--exam-locked-mix` 未定义,锁定考试球背景整条失效 | `index.css` ✔;评审员核暗色截图「改前幽灵球 → 改后实心石色」 | ✅ 批次 1(T3) |
+| P1 | 8 处裸 `behavior: "smooth"` 绕过 reduced-motion(Chromium 不替 JS 滚动降级) | `highlightText.ts` 等 ✔;Electron 44 实测 | ✅ 批次 1(T4;ui-test 真朗读实证:reduce 下跟句滚动每次 1 个 scroll 事件) |
+| P1 | 3 个输入框 `focus:outline-none` 且无替代焦点指示 | `ChatComposer/CommandPalette/VoicePanel` ✔ | ✅ 批次 1(T7) |
+| P1 | 流式对话区无 `role="log"`/`aria-live` | `ChatStream.tsx` ◇→✔ | ✅ 批次 1(T8) |
+| P1 | 复习自评失败被 `catch {}` 静默吞掉 | `ReviewPanel.tsx` ✔ | ✅ 批次 1(T5;只有源级锁,无 GUI 断言) |
+| P1 | 工具调用失败把原始错误串当正文裸渲染(评审 A 的 P0) | `ChatStream.tsx` ✔ ◇ | ✅ 批次 1(T6;手动「再试一次」入口未做) |
+| P1 | 触屏目标 <44px:会话齿轮 16 / 新建 24 / Toast 关闭 24 / 标题栏 28–36 / 地图药丸 22 / 图卡缩放钮 24 / 设置药丸高 39 | 粗指针对照量测 ✔:改前 11 个目标全部 <44;改后 5 档视口 × 清单内全部在场目标 ≥44(读数口径经标定块自证:素盒读数 = 真实宽 + 0.984) | ✅ 批次 2(T13–T16;ui-test 用 CDP 触摸仿真做真渲染断言。中途一版把齿轮做成盒子长到 44,标签条随之膨胀把「+」挤出屏——量测抓到后改走伪元素外扩,T13 锁死) |
+| P1 | 触屏上「悬浮才出现」的控件不可见:`pointer-coarse:` 变体从未定义(死类)——会话齿轮 / 代码块「复制」/ 课程卡导出删除 | 构建产物零条对应规则 ✔;改后粗指针截图 ✔ | ✅ 批次 2(`tailwind.config.ts` 定义变体;ui-test 粗指针下实测齿轮 / 复制钮 opacity=1) |
+| P1 | 触屏上「新建会话 +」被标签条滚出可视区(390 宽 x≈632、1600 宽 x≈938);栏宽手柄 44px 命中带盖住两侧顶行靠分界的各 22px | 主构建对照量测 ✔(非本分支引入) | ✅ 批次 2(「+」sticky 钉在标签行右端;手柄命中带从顶行之下开始) |
+| P1 | 末位会话标签的齿轮紧挨「+」:两枚 `.touch-hit` 中心只隔 36.5px,「+」压掉齿轮右缘 7.45px(命中宽 36×44) | 单会话态 ui-test ✔(只影响末位标签,多标签量测抓不到) | ✅ 批次 2(末位标签右衬 22px,中心距 47.5px;T13 源级 + ui-test 命中区断言) |
+| P1 | 单栏档伴学生物栖在标题栏头像与设置齿轮之间:两钮命中区被压到 23–42px(隐藏伴学后都是 44) | 改后量测两趟 ✔(伴学在场 / 隐藏) | ⏸ 并入下方「伴学遮挡」待拍板项 |
+| P1 | Toast 容器视口顶部居中,任何 T1/T2 宽度都压会话标签行与右栏标签栏(评审 A 的 P0) | 实测矩形 ✔:T1 toast [562,60,1038,121] ∩ 会话标签行 [306,62,882,108] ∩ 右栏标签栏 [888,62,1600,123] | ⏳ 批次 3 |
+| P1 | 设置抽屉 3 个内联弹窗与附件灯箱无焦点陷阱;命令面板 / ContextMeter 弹层等不响应 Esc | `SettingsView.tsx` ◇;命令面板 Esc 实机确认 ✔ | ⏳ 批次 4 |
+| P1 | 伴学栖落遮挡功能 UI:等级章 / 连胜 chip / 分段胶囊 / 聊天正文行 / 手机档头部导航图标 | ◇(评审 A:12+ 张截图、三档位双主题一致)+ 上行量测 ✔ | ⏸ 待拍板(要动 `companion-flight` 避让障碍集与 1686 行字符串锁) |
+| P1 | 头部游戏化读数不可解:「⚡0」与「860 总经验」无标签、「🔥6 ◯2」的冻结数无解释、「自动/~2.9k」无单位 | ◇(评审 A) | ⏳ backlog(文案 + tooltip,可并入批次 5) |
+| P1 | 品牌按钮白字 on `#58cc02` = 2.1:1(连大字号 3:1 也不达) | ◇(评审 B 检测器,五个状态都有) | ⏸ 待拍板(调色板层面的决定) |
+| P2 | 颜色令牌 `-rgb` 与 oklch 源对不上(同一个 token 在 Tailwind 工具类与 CSS 渐变里是两种颜色) | 64 对令牌 canvas 逐个光栅化 ✔ | ✅ 批次 1(T11;hex 回退层 12 对越界令牌与实渲不一致 ⏸) |
+| P2 | 对话流内图卡默认 100% 缩放,宽图被裁且需横向滚动 | `MermaidArtifact.tsx` ✔ + README 截图 | ⏳ 批次 3 |
+| P2 | 右栏「课时」kicker + 标题 + 正文 H1 同文重复(kicker 是设计底线禁用项) | `NotebookPanel.tsx` ✔ ◇ | ⏳ 批次 3 |
+| P2 | 字形充当图标(`✕` 关闭钮、`★` 考试星、`✅ 已保存`)、重复 className | `App.tsx` 等 ✔ | ✅ 批次 1(T9/T10;测验/练习反馈文案内的 ✅/❌ 与 `review.selfrated` 的 ✓ ⏸) |
+| P2 | 浅色主题成片低对比文字:切换器 3.7:1、复习徽章 3.3:1、球下标签 3.4:1、输入占位符 4.2:1 | ◇(评审 B) | ⏳ 批次 3(只压深 `html.light` 的文字令牌,不动品牌色面) |
+| P2 | 导入面板文字压天空低对比、手机档云朵盖在按钮之上 | README 截图 + ◇ | ⏳ 批次 3 |
+| P2 | 复习抽屉:主操作「交错复习」用中性灰;有到期项时到期区应为主行动;0% 行进度条被隐藏 | ◇(评审 A) | ⏳ 批次 3 |
+| P2 | 浏览器表面未主题化(无 `::selection`、滚动条只有 webkit 分支);字号在 effect 里才生效,启动 16→17px 跳一下 | `index.css` / `useFontSize.ts` ✔ | ⏳ 批次 5 |
+| P2 | z 层级无刻度且两处倒挂:Toast(100) 盖 ConfirmCard(60);下一课边界卡(40) 被抽屉(50) 盖 | `Toast.tsx` ✔ | ⏳ 批次 5 |
+| P2 | 状态缺失:黑板画布 `Suspense fallback={null}`、模型管理列表无 loading/empty/error、全应用零骨架屏 | `NotebookPanel.tsx` ◇ | ⏳ 批次 4 |
+| P2 | 输入框集群约 10 个可见交互元素(风格 3 + 巩固 4 + 🎤📎 + 自动 + 上下文 + 发送) | ◇(评审 A 认知负荷) | ⏸ 待拍板(交互改版) |
+| P2 | 手机档细节:头部分段切换器文字被上缘裁;讲解表格首列一字一行 | ◇(评审 A) | ⏳ backlog(表格 <920px 降级为堆叠卡) |
+| P2 | 个人资料「我声明的」空态只有一个「…」 | ◇(评审员) | ⏳ 批次 4(空态) |
+| P2 | 设置页其余小控件(开关、下拉、行内小按钮)在粗指针下仍 <44(本批只覆盖清单内目标与药丸组) | `SettingsView.tsx` ✔(未逐个量) | ⏳ backlog(逐控件过一遍) |
+| P3 | 死代码/漂移:5 个零引用 keyframes、`"DIN Round"` 无 @font-face、`.lesson-bubble-available` 拆两块、零引用阴影类与令牌 | `index.css` / `tailwind.config.ts` ✔ | ⏳ 批次 5 |
+| P3 | 英文态文案:巩固胶囊中英混排、"2 review(s) due today"、设置英文 "Vision: main model can't…" 破碎 | ◇ | ⏳ backlog(i18n) |
+| P3 | 默认课正文 `**教学人设 (soul) **` 闭合星号前多一个空格,粗体没生效 | ◇(评审员,前后截图同现) | ⏳ backlog(内容) |
+| P3 | 地图课时名双重显示(白气泡 + 绿胶囊同文) | ◇(评审 A) | ⏸(A2 保留区) |
+| ↩ | 初判不成立、已收回:朗读/头像/搜索是 lucide 图标非 emoji;"A- 偏灰"是大小字号的有意隐喻;3D 按钮光标 preflight 已设;交错复习是整宽中性按钮;「拖拽调整栏宽」提示无故出现 = **截图过程假象**(有头自动化窗口被物理鼠标路过,事件轨迹里是一条没有对应脚本动作的 trusted mousemove);「`padding-top: env(safe-area-inset-top)` 会在刘海屏吃掉标题栏内容行」= 不成立(头部内容自撑高,CDP 模拟 inset 实测行高不变) | ✔ | ↩ |
+
+### 范围外(记录不处理)
+
+营销官网 `site/index.html` 的 19 条检测器 finding(细边框 + 大模糊影、跑马灯、跳级标题等)不在本次应用界面精修范围;检测器对 3D 按钮硬底边、地图球状态光晕、全局过冲缓动、伴学程序化 SVG 的报告是产品文档明确保留的做法。
+
+### VERIFICATION.md §8 填写状态(本次精修)
+
+| 项 | 类别 | 状态 | 来源 |
+|---|---|---|---|
+| 8.1 系统入口 | auto-fill | 已填 | serve:`node dist/.serve-dev/server.cjs --web dist/renderer --data <dir> --port <n>`;桌面:`npm run dev:electron` |
+| 8.2 测试基建 | auto-fill | 已填 | `npm run verify:core`(134 套)/ `npm run ui-test` / `npm run self-test`;断言框架 `node:assert/strict` |
+| 8.3 Flag 机制 | auto-fill | 已填 | `FLAG_DEFAULTS` 只管 AI 行为;纯视觉打磨不加 flag(v0.5–v0.38 八次 UI 迭代先例) |
+| 8.4 评审者设计 | must-ask | **未经用户显式确认** | 运行口径取自已批准的计划:隔离子代理只看验收标准 + 前后截图 + 断言 JSON,不看代码/diff;最终以用户实机复验为准。模型与数值阈值未单独确认,这里不代填 |
+| 8.5 验收标准 | must-ask | 已确认 | 计划批准即确认(6 条正向 + 反向验收) |
+| 8.7 评测工具链 | auto-fill | 已填 | 既有 verify 脚本即断言工具;impeccable 检测器只作评审输入,不进回归 |
+
 ## Design system
 
 - **impeccable skill** is the design system authority. `PRODUCT.md` defines the register (**Playful Product**), color strategy (**Full Palette**: brand=progress / accent=interact / gold=mastery / warning=review / neutral), and key surfaces.
 - **CSS tokens** in `src/renderer/index.css`: `btn-3d-*` (3D push-down buttons), `lesson-bubble-*` (4-state 3D bubbles), `surface-card`, elevation tokens (`shadow-elevated/card/pop` + `shadow-accent-soft/brand-soft`), animations (`bubble-pulse`, `streak-flame`, `typing-dot`, `msg-enter`, `toast-enter/exit`, `confirm-enter`).
 - **Pane separation = surface depth tiers, no dividers** (v0.6). `bg-surface-rail` (left, deepest) / `bg-surface-0` (modals) / `bg-surface-1` (chat) / `bg-surface-2` (notebook, brightest). L step 0.04+ (Weber-Fechner: smaller is invisible on dark). Never add `border-r`/`border-l` between panes — adjust the L values instead. See PRODUCT.md "Pane separation".
 - **6-tier semantic font scale** (v0.7): `text-caption/label/body/lead/title/hero`, all rem. Driven by `useFontSize` (html font-size 16/17/18px, A-/A+ in header). **Banned: `text-[10px]`, `text-[11px]`, `text-xs`** (0 remaining). Pick the semantic tier by role. See PRODUCT.md "6-tier semantic font scale".
-- **Component primitives**: `ConfirmCard` (inline confirm, replaces ALL `confirm()` — never use native), `Toast` with `severity` prop (success/error/warning/info), `GlobalTooltip` (any `data-tooltip` element; desktop hover follows cursor, touch = long-press 500ms per Material spec; both viewport-clamped). Touch density: `pointer: coarse` media block in `index.css` lifts composer toolbar pills to ≥40px hit targets (fine pointers unchanged) — new touch UI must respect the 44px floor.
+- **Component primitives**: `ConfirmCard` (inline confirm, replaces ALL `confirm()` — never use native), `Toast` with `severity` prop (success/error/warning/info), `GlobalTooltip` (any `data-tooltip` element; desktop hover follows cursor, touch = long-press 500ms per Material spec; both viewport-clamped). Touch density: `pointer: coarse` media block in `index.css` lifts composer toolbar pills to ≥40px hit targets (fine pointers unchanged) — new touch UI must respect the 44px floor. Two utilities for that (ui-polish 批次 2, coarse-only, zero change on fine pointers): `.touch-hit` (transparent `::after` grows the hit area to 44 — for targets with a visible fill or free space around them; never changes layout) and `.touch-box` (`min-width/height: 44px` — for icon-only ghost buttons packed tightly together, where overlapping `::after`s would steal each other's taps). Inside a horizontally scrolling row (the thread switcher) only `.touch-hit` is allowed: `.touch-box` widened every tab by 27px and pushed the "+" off-screen. Pointer variants `pointer-coarse:` / `pointer-fine:` are defined in `tailwind.config.ts` (they were missing until 2026-12-19 — the three `pointer-coarse:opacity-100` usages were dead classes, so hover-revealed controls stayed invisible on phones). Two neighbouring `.touch-hit` targets need ≥44px centre-to-centre — where their `::after`s overlap the later one in DOM wins, so one of them silently loses hit width (the last thread tab's gear sat 36.5px from the "+" and measured 36×44; only the last tab is affected, so multi-tab measurements never saw it): its trailing padding is 22px under coarse pointers.
 - **Button vocabulary**: `btn-3d-brand` = primary action everywhere (`btn-3d-blue` removed as orphan). `btn-3d-neutral` = secondary. `btn-icon-3d-brand`/`-warning` = circular 3D icon buttons (send/stop). Don't reintroduce raw `bg-brand`/`bg-neutral-200` buttons.
 - **Brand colors** (Tailwind config): brand `#58cc02` (green), accent `#1cb0f6` (blue), gold `#ffc800`, warning `#ff4b4b` → orange `#ff7a00`.
 - **Iconography**: unified on `lucide-react`. Emoji is reserved for skill-tree nodes and empty-state CTA cards only — do not reintroduce emoji in chrome, buttons, or copy. Tool-call status uses lucide `Wrench`/`XCircle`.

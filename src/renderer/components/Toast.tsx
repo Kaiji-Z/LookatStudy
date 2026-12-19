@@ -149,7 +149,7 @@ function ToastRow({
       )}
       <button
         onClick={onDismiss}
-        className="text-ink-muted hover:text-ink-strong shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-surface-3"
+        className="touch-hit text-ink-muted hover:text-ink-strong shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-surface-3"
         aria-label={t("action.close")}
       >
         <X className="w-3.5 h-3.5" />

@@ -29,6 +29,7 @@ import { ConfirmCard } from "./ConfirmCard.js";
 import { CustomProviderForm } from "./CustomProviderForm.js";
 import { Toggle } from "./Toggle.js";
 import { useTheme, type ThemeMode } from "../lib/useTheme.js";
+import type { FontSize } from "../lib/useFontSize.js";
 import { useLang, setLang, getLang } from "../lib/i18n.js";
 import { sortVoicesZhFirst, systemVoiceLabel, TTS_SETTINGS_CHANGED_EVENT } from "../lib/system-tts.ts";
 import pkg from "../../../package.json";
@@ -65,10 +66,10 @@ function notifyTtsSettingsChanged(): void {
 const fieldCls =
   "bg-surface-1 text-ink text-body rounded-lg border border-[var(--border)] focus:border-brand focus:outline-none transition-colors placeholder:text-ink-faint";
 
-/** pill 按钮(语言/主题/provider 共用)。 */
+/** pill 按钮(语言/主题/provider 共用)。touch-hit:粗指针下伪元素外到 44 高(药丸本身 39px;ui-polish 批次 2)。 */
 const pillInactiveCls =
-  "bg-surface-3 text-ink-muted hover:bg-surface-3 hover:text-ink-strong";
-const pillActiveCls = "bg-brand text-white shadow-sm";
+  "touch-hit bg-surface-3 text-ink-muted hover:bg-surface-3 hover:text-ink-strong";
+const pillActiveCls = "touch-hit bg-brand text-white shadow-sm";
 
 /** 卡内行:第一行无线,后续行顶发丝线分隔。 */
 function rowCls(divider: boolean): string {
@@ -77,7 +78,7 @@ function rowCls(divider: boolean): string {
     : "px-4 py-3.5";
 }
 
-export function SettingsView({ onOpenModelManager }: { onOpenModelManager?: (tab?: "main" | "vision") => void }) {
+export function SettingsView({ onOpenModelManager, fontSize, onFontSet }: { onOpenModelManager?: (tab?: "main" | "vision") => void; fontSize: FontSize; onFontSet: (size: FontSize) => void }) {
   const t = useLang();
   const [presets, setPresets] = useState<ProviderPresetInfo[]>([]);
   const [customProviders, setCustomProviders] = useState<CustomProvider[]>([]);
@@ -262,6 +263,28 @@ export function SettingsView({ onOpenModelManager }: { onOpenModelManager?: (tab
               <p className="text-label text-ink-muted mt-2">
                 {theme.mode === "auto" ? t("settings.theme.following", { mode: t(`settings.theme.${theme.resolved}`) }) : null}
               </p>
+            </div>
+            {/* 界面字号(ui-polish 批次 2):与标题栏 A-/A+ 同一真源(useFontSize);单栏档
+                没有标题栏那对按钮,这里是唯一入口 */}
+            <div className={rowCls(true)}>
+              <div className="text-label font-medium text-ink-strong mb-2">{t("settings.fontSize.label")}</div>
+              <div className="flex gap-2" role="group" aria-label={t("settings.fontSize.label")} data-testid="settings-font-size">
+                {([
+                  { size: "small" as FontSize, label: t("settings.fontSize.small") },
+                  { size: "medium" as FontSize, label: t("settings.fontSize.medium") },
+                  { size: "large" as FontSize, label: t("settings.fontSize.large") },
+                ]).map(({ size, label }) => (
+                  <button
+                    key={size}
+                    onClick={() => onFontSet(size)}
+                    data-testid={`settings-font-${size}`}
+                    aria-pressed={fontSize === size}
+                    className={`px-4 py-2 rounded-xl text-body font-bold transition-all ${fontSize === size ? pillActiveCls : pillInactiveCls}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             {/* 界面语言 */}
             <div className={rowCls(true)}>

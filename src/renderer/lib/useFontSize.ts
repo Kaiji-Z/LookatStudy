@@ -13,7 +13,8 @@
  *   title   1.125rem 卡片标题
  *   hero    1.5rem   大标题/空状态
  *
- * localStorage 持久化。
+ * localStorage 持久化。bump 供标题栏 A-/A+,set 供设置页「界面字号」三档直选
+ * (ui-polish 批次 2:单栏档没有标题栏那对按钮,设置页是唯一入口)。
  */
 import { useState, useEffect, useCallback } from "react";
 
@@ -51,5 +52,9 @@ export function useFontSize() {
     });
   }, []);
 
-  return { size, bump };
+  const set = useCallback((next: FontSize) => {
+    setSize(next);
+  }, []);
+
+  return { size, bump, set };
 }

@@ -1762,7 +1762,11 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
             var st = burstStats(events);
             out.followLog = events.slice(0, 10).map(function(e) { return (e[0] - Math.round(t0)) + ":" + e[1]; }).join(" ");
             out.bursts = st.bursts; out.maxBurst = st.maxBurst; out.scrollEvents = events.length;
-            // 标定:同一容器上的原生平滑滚动(旧实现 scrollIntoView({behavior:"smooth"}) 同一款引擎动画)
+            // 标定:同一容器上的原生平滑滚动(旧实现 scrollIntoView({behavior:"smooth"}) 同一款引擎动画)。
+            // 先瞬时回到顶部——跟句滚动结束时容器可能已经停在底部,那样标定那一下无距离可滚、零事件
+            // (对照趟实测踩过:calibFrom 116 = calibTo 116)。reduce 下 instant 滚动也只发 1 个事件,不影响判据。
+            scroller.scrollTo({ top: 0, behavior: "instant" });
+            await sleep(80);
             events.length = 0;
             var calibFrom = Math.round(scroller.scrollTop), calibMax = scroller.scrollHeight - scroller.clientHeight;
             scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
@@ -1891,6 +1895,274 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         detail: speechControl,
       });
     }
+  }
+
+  // ── ui-polish 批次 2:设置页「界面字号」入口 ─────────────────────────────
+  // 单栏档(T3)没有标题栏 A-/A+,设置页是唯一入口。断言:三档直选真改 html 基准字号
+  // (16/17/18px)、aria-pressed 跟随、与标题栏同一真源(小档时 A- 禁用)、localStorage
+  // 持久化;结束恢复成进来时的档(不污染后续步骤的布局——前面步骤可能停在小档)。
+  {
+    type Bag = Record<string, any>;
+    let fontEntry: Bag = {};
+    try {
+      fontEntry = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          var root = document.documentElement;
+          var px = function() { return getComputedStyle(root).fontSize; };
+          var q = function(id) { return document.querySelector('[data-testid="' + id + '"]'); };
+          var out = { before: px(), beforeKey: localStorage.getItem("lookatstudy-font-size") };
+          try {
+            q("header-settings").click();
+            var large = null;
+            for (var i = 0; i < 20; i++) { await sleep(200); large = q("settings-font-large"); if (large) break; }
+            if (!large) { out.error = "no settings-font-large (settings lazy chunk not loaded?)"; return out; }
+            large.scrollIntoView({ block: "center" });
+            large.click();
+            await sleep(250);
+            out.large = px(); out.largePressed = large.getAttribute("aria-pressed");
+            out.persistedLarge = localStorage.getItem("lookatstudy-font-size");
+            q("settings-font-small").click();
+            await sleep(250);
+            out.small = px(); out.smallPressed = q("settings-font-small").getAttribute("aria-pressed");
+            out.largePressedAfter = large.getAttribute("aria-pressed");
+            out.persistedSmall = localStorage.getItem("lookatstudy-font-size");
+            var smaller = q("font-smaller");
+            out.headerSmallerDisabled = smaller ? smaller.disabled : null;   // 与标题栏同一真源:小档时 A- 禁用
+            var restoreKey = out.beforeKey || "medium";
+            var restoreBtn = q("settings-font-" + restoreKey);
+            if (!restoreBtn) { out.error = "no settings-font-" + restoreKey + " to restore to"; return out; }
+            restoreBtn.click();
+            await sleep(250);
+            out.restored = px();
+            out.restoredKey = localStorage.getItem("lookatstudy-font-size");
+            var close = q("settings-close"); if (close) close.click();
+            await sleep(200);
+            out.drawerClosed = !q("settings-drawer");
+            return out;
+          } catch (e) { out.error = String(e); return out; } finally {
+            try {
+              var rk = out.beforeKey || "medium";
+              var rb = q("settings-font-" + rk);
+              if (rb && localStorage.getItem("lookatstudy-font-size") !== (out.beforeKey || "medium")) rb.click();
+            } catch (e2) {}
+          }
+        })()
+      `, 20_000)) ?? {};
+    } catch (e) { fontEntry = { error: String(e) }; }
+    results.push({
+      name: "ui-polish: settings font-size entry sets the html font size (small/medium/large), aria-pressed follows, and puts the size back the way it found it",
+      ok: fontEntry.large === "18px" && fontEntry.small === "16px" && fontEntry.largePressed === "true" && fontEntry.smallPressed === "true" &&
+        fontEntry.largePressedAfter === "false" && fontEntry.persistedLarge === "large" && fontEntry.persistedSmall === "small" &&
+        fontEntry.headerSmallerDisabled === true && fontEntry.restored === fontEntry.before && fontEntry.drawerClosed === true,
+      detail: fontEntry,
+    });
+  }
+
+  // ── ui-polish 批次 2:粗指针命中区(真渲染断言)────────────────────────────
+  // 本窗口是细指针桌面窗;CDP 触摸仿真让 (pointer: coarse) 成立(setEmulatedMedia 的
+  // features 覆盖不了 pointer,实测),触屏命中区规则真的生效后再量:每个目标从中心向四向
+  // 逐像素扩到不再命中,命中盒 = 左 + 右 + 1(含中心点)。合格 = 清单内每个在场目标
+  // 命中盒 ≥44×44;图标字形不变;伪元素外扩的目标(touch-hit)盒子也不变,长盒子的
+  // (touch-box)只大不小;关掉仿真后逐像素复原。
+  {
+    type Bag = Record<string, any>;
+    const probe = `
+      (function() {
+        var targets = [
+          ["profile", '[data-testid="header-profile"]', "hit"],
+          ["toggle-left", '[data-testid="layout-toggle-left"]', "box"],
+          ["toggle-right", '[data-testid="layout-toggle-right"]', "box"],
+          ["font-smaller", '[data-testid="font-smaller"]', "box"],
+          ["font-larger", '[data-testid="font-larger"]', "box"],
+          ["settings", '[data-testid="header-settings"]', "box"],
+          ["thread-gear", '[data-testid^="thread-gear-"]', "box"],
+          ["thread-new", '[data-testid="thread-new"]', "box"],
+          ["map-search", '[data-testid="map-search-btn"]', "hit"],
+          ["map-review", '[data-testid="map-search-btn"] + button', "hit"],
+          ["toast-close", '[data-testid^="toast-"] button[aria-label]', "hit"],
+        ];
+        var round = function(n) { return Math.round(n * 10) / 10; };
+        var res = {};
+        for (var i = 0; i < targets.length; i++) {
+          var el = document.querySelector(targets[i][1]);
+          if (!el) continue;
+          var b = el.getBoundingClientRect();
+          if (!b.width || !b.height) continue;
+          var hit = function(x, y) { var e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
+          var cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+          var svg = el.querySelector("svg");
+          var r = { mode: targets[i][2], box: [round(b.width), round(b.height)],
+                    glyph: svg ? [round(svg.getBoundingClientRect().width), round(svg.getBoundingClientRect().height)] : null };
+          if (hit(cx, cy)) {
+            var l = 0, rr = 0, t = 0, bt = 0;
+            while (l < 60 && hit(cx - l - 1, cy)) l++;
+            while (rr < 60 && hit(cx + rr + 1, cy)) rr++;
+            while (t < 60 && hit(cx, cy - t - 1)) t++;
+            while (bt < 60 && hit(cx, cy + bt + 1)) bt++;
+            r.hitW = l + rr + 1; r.hitH = t + bt + 1;
+          } else { r.covered = true; }
+          res[targets[i][0]] = r;
+        }
+        var list = document.querySelector('[data-testid="thread-switcher"] [role="tablist"]');
+        // 触屏没有 hover:靠 pointer-coarse:opacity-100 常显的两个控件(会话齿轮 / 代码块复制)在粗指针下必须真的可见
+        var gearEl = document.querySelector('[data-testid^="thread-gear-"]');
+        var copyEl = document.querySelector('[data-testid="md-copy"]');
+        return { coarse: matchMedia("(pointer: coarse)").matches, hoverNone: matchMedia("(hover: none)").matches,
+                 innerWidth: window.innerWidth,
+                 // 标签条宽度:命中区不得把它撑宽(撑宽会把条尾的「+」滚出可视区——实测踩过)。粗指针下每个标签
+                 // 允许 +2.55px(齿轮净空的右衬 0.5rem → 0.65rem);出问题的那一版是每个 +27px
+                 stripW: list ? Math.round(list.getBoundingClientRect().width * 10) / 10 : null,
+                 tabCount: list ? list.children.length : 0,
+                 gearOpacity: gearEl ? getComputedStyle(gearEl).opacity : null,
+                 copyOpacity: copyEl ? getComputedStyle(copyEl).opacity : null,
+                 targets: res };
+      })()
+    `;
+    const coarseRes: Bag = {};
+    const dbgC = win.webContents.debugger;
+    try { dbgC.attach("1.3"); } catch { /* 已在批次 1 块里 attach 过 */ }
+    // 探针要有东西可量:前面的步骤可能已把会话清空(标签行退回空态,齿轮 / 「+」/ 标签条都不在场)。
+    // 这里点第一颗球,给它补一条会话(量完删掉)——否则「齿轮在触屏上可见」「标签条不被撑宽」成了空转。
+    try {
+      coarseRes.setup = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+          try {
+            var balls = Array.prototype.slice.call(document.querySelectorAll('button[data-testid^="map-node-"]:enabled'))
+              .filter(function(b){ return !/exam/.test(b.getAttribute('data-testid') || ''); });
+            if (balls.length < 2) return { error: "need 2 lesson balls" };
+            var nodeId = balls[0].closest('[data-node-id]').getAttribute('data-node-id');
+            var gearQ = '[data-testid^="thread-gear-"]';
+            balls[0].click();
+            await sleep(500);
+            if (document.querySelector(gearQ)) return { created: null, nodeId: nodeId };
+            var th = await window.api.threadCreate({ courseId: "seed-lookatstudy-guide", focusNodeId: nodeId, title: "UITOUCH-GEAR" });
+            if (!th) return { error: "threadCreate failed", nodeId: nodeId };
+            await sleep(300);
+            // 会话列表在换节点时重载(useThreads):直连 API 建完不会自动出现——换节点再换回(与批次 1 同款)
+            balls[1].click(); await sleep(600); balls[0].click(); await sleep(900);
+            for (var i = 0; i < 8; i++) { await sleep(200); if (document.querySelector(gearQ)) break; }
+            if (!document.querySelector(gearQ)) return { error: "thread created but not listed in the switcher", nodeId: nodeId };
+            // 前面步骤留下的 Toast 停在标签行上(批次 3 要修的那个遮挡),会压住齿轮的命中区——先关掉再量
+            for (var k = 0; k < 10 && document.querySelector('[data-testid^="toast-"]'); k++) {
+              var closes = document.querySelectorAll('[data-testid^="toast-"] button[aria-label]');
+              if (!closes.length) break;
+              Array.prototype.forEach.call(closes, function(b) { b.click(); });
+              await sleep(450);
+            }
+            return { created: th.id, nodeId: nodeId, toastsLeft: document.querySelectorAll('[data-testid^="toast-"]').length };
+          } catch (e) { return { error: String(e) }; }
+        })()
+      `, 15_000)) ?? {};
+    } catch (e) { coarseRes.setup = { error: String(e) }; }
+    const settle = () => new Promise((r) => setTimeout(r, 450)); // 等过渡走完(齿轮带 transition-all:媒体查询翻转后 opacity 从 0 过渡到 1,立刻读是 0)
+    try {
+      coarseRes.fine = await jsTimeout(win.webContents, probe);
+      await dbgC.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await settle();
+      coarseRes.coarse = await jsTimeout(win.webContents, probe);
+    } catch (e) { coarseRes.error = String(e); }
+    finally {
+      try { await dbgC.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: false }); } catch { /* 留给下一块 */ }
+    }
+    await settle();
+    try { coarseRes.after = await jsTimeout(win.webContents, probe); } catch (e) { coarseRes.error = String(e); }
+    // 收尾:补建的会话删掉(不影响后面的步骤)
+    if (typeof coarseRes.setup?.created === "string") {
+      try {
+        await jsTimeout(win.webContents, `(async function(){ try { await window.api.threadDelete(${JSON.stringify(coarseRes.setup.created)}); } catch (e) {} })()`, 8000);
+        await new Promise((r) => setTimeout(r, 300));
+      } catch { /* 留给后面的步骤自己处理 */ }
+    }
+
+    const fine = coarseRes.fine ?? {};
+    const coarse = coarseRes.coarse ?? {};
+    const after = coarseRes.after ?? {};
+    const names = Object.keys(coarse.targets ?? {});
+    const measurable = names.filter((k) => !coarse.targets[k].covered && coarse.targets[k].hitW);
+    const brief = (src: Bag, k: string) => { const t = src.targets?.[k]; return t ? { mode: t.mode, box: t.box, glyph: t.glyph, hitW: t.hitW, hitH: t.hitH } : null; };
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const detail = {
+      error: coarseRes.error,
+      pointer: { fine: fine.coarse, coarse: [coarse.coarse, coarse.hoverNone], after: after.coarse },
+      innerWidth: [fine.innerWidth, after.innerWidth],
+      stripW: [fine.stripW, coarse.stripW, coarse.tabCount],
+      measured: measurable.map((k) => `${k}:${coarse.targets[k].hitW}×${coarse.targets[k].hitH}`),
+      covered: names.filter((k) => coarse.targets[k].covered),
+      // 读数口径 = 左扩 + 右扩 + 1(1px 步进数像素):44 的盒子在整数像素对齐的窗口里读 44,设备像素比
+      // 不是 1 的机器上可能读 43——阈值取 43.5,真实不足的目标(17、26、38)远在阈值之下
+      under44: measurable.filter((k) => coarse.targets[k].hitW < 43.5 || coarse.targets[k].hitH < 43.5),
+      glyphChanged: names.filter((k) => fine.targets?.[k] && !same(coarse.targets[k].glyph, fine.targets[k].glyph)),
+      hitBoxChanged: names.filter((k) => coarse.targets[k].mode === "hit" && fine.targets?.[k] && !same(coarse.targets[k].box, fine.targets[k].box)),
+      boxShrank: names.filter((k) => coarse.targets[k].mode === "box" && fine.targets?.[k] && (coarse.targets[k].box[0] < fine.targets[k].box[0] || coarse.targets[k].box[1] < fine.targets[k].box[1])),
+      notRestored: names.filter((k) => fine.targets?.[k] && !same(brief(after, k), brief(fine, k))),
+      // 标签条被命中区撑宽(每标签超过 3px)/ 细指针下点得到的「+」粗指针下反而被挤出可视区。
+      // 允许的固有增量:包裹层右衬 pr-2(8.5px)换成 0.65rem(每标签 +2.55px)+ 末位标签 22px(+13.5px,给齿轮与
+      // 「+」两个 44px 命中区留中心距)——折成 3px/标签 + 11.5px;盒子长到 44 的回归(27px/标签)仍远超阈值
+      stripInflated: coarse.stripW != null && (coarse.stripW - fine.stripW > 3 * coarse.tabCount + 11.5 || coarse.stripW < fine.stripW - 0.5),
+      newThreadLost: !!fine.targets?.["thread-new"] && !fine.targets["thread-new"].covered && !!coarse.targets?.["thread-new"]?.covered,
+      // 粗指针下「触屏常显」的控件不可见(pointer-coarse 变体失效时齿轮有 44 命中区却看不见)
+      hiddenOnTouch: [
+        ...(coarse.gearOpacity != null && coarse.gearOpacity !== "1" ? ["thread-gear"] : []),
+        ...(coarse.copyOpacity != null && coarse.copyOpacity !== "1" ? ["md-copy"] : []),
+      ],
+      opacity: { fine: [fine.gearOpacity, fine.copyOpacity], coarse: [coarse.gearOpacity, coarse.copyOpacity] },
+      setup: coarseRes.setup?.error ?? (coarseRes.setup?.created ? "thread created for the probe" : "thread already present"),
+    };
+    results.push({
+      name: "ui-polish: coarse pointer gives every batch-2 control a ≥44×44 hit area without changing what it looks like",
+      ok: coarseRes.error === undefined && !coarseRes.setup?.error && fine.coarse === false && after.coarse === false && coarse.coarse === true && coarse.hoverNone === true &&
+        measurable.length >= 6 && detail.under44.length === 0 && detail.glyphChanged.length === 0 && detail.hitBoxChanged.length === 0 &&
+        detail.boxShrank.length === 0 && detail.notRestored.length === 0 && after.innerWidth === fine.innerWidth &&
+        detail.stripInflated === false && detail.newThreadLost === false && detail.hiddenOnTouch.length === 0 && coarse.gearOpacity === "1" && fine.stripW != null,
+      detail,
+    });
+  }
+
+  // ── ui-polish 批次 2:刘海屏安全区(真渲染断言)───────────────────────────
+  // CDP 给 env(safe-area-inset-*) 喂非零值:标题栏整体垫高一个上 inset(内容行不被吃,
+  // 行顶/行高逐像素可证)、中栏底衬 = 下 inset(输入卡整体上移);清零后逐像素复原
+  // (Electron 桌面 env() 恒 0,所以复原态就是桌面常态)。
+  {
+    type Bag = Record<string, any>;
+    const geom = `
+      (function() {
+        var h = document.querySelector(".app-header");
+        var row = h ? h.firstElementChild : null;
+        var chat = document.querySelector('[data-testid="chat-panel"]');
+        var card = document.querySelector('[data-testid="composer-card"]');
+        var r = function(el) { return el ? el.getBoundingClientRect() : null; };
+        var hb = r(h), rb = r(row), cb = r(card);
+        var n = function(v) { return v === null ? null : Math.round(v * 10) / 10; };
+        return { headerH: n(hb ? hb.height : null), rowTop: n(rb ? rb.top : null), rowH: n(rb ? rb.height : null),
+                 headerPadTop: h ? getComputedStyle(h).paddingTop : null,
+                 chatPadBottom: chat ? getComputedStyle(chat).paddingBottom : null,
+                 composerBottom: n(cb ? cb.bottom : null), innerHeight: window.innerHeight };
+      })()
+    `;
+    const g: Bag = {};
+    const dbgS = win.webContents.debugger;
+    try { dbgS.attach("1.3"); } catch { /* 已 attach */ }
+    try {
+      g.base = await jsTimeout(win.webContents, geom);
+      await dbgS.sendCommand("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+      g.notched = await jsTimeout(win.webContents, geom);
+    } catch (e) { g.error = String(e); }
+    finally {
+      try { await dbgS.sendCommand("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } }); } catch { /* 留给下一块 */ }
+    }
+    try { g.cleared = await jsTimeout(win.webContents, geom); } catch (e) { g.error = String(e); }
+    const b = g.base ?? {}, n = g.notched ?? {}, c = g.cleared ?? {};
+    results.push({
+      name: "ui-polish: notched-viewport insets push the header row and the composer clear of the insets (and clear back to zero)",
+      ok: g.error === undefined && typeof b.headerH === "number" && typeof n.headerH === "number" &&
+        Math.round((n.headerH - b.headerH) * 10) === 470 && Math.round((n.rowTop - b.rowTop) * 10) === 470 && n.rowH === b.rowH &&
+        b.headerPadTop === "0px" && n.headerPadTop === "47px" && b.chatPadBottom === "0px" && n.chatPadBottom === "34px" &&
+        typeof b.composerBottom === "number" && typeof n.composerBottom === "number" &&
+        Math.abs((b.composerBottom - n.composerBottom) - 34) <= 1 && JSON.stringify(c) === JSON.stringify(b),
+      detail: g,
+    });
   }
 
   // T-MATH (v0.19 数学渲染): 把当前课时的正文临时换成含 $..$/$$..$$ 的片段,

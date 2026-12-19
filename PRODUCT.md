@@ -91,12 +91,12 @@ Banned: `text-[10px]`, `text-[11px]`, `text-xs` (all eliminated). When adding te
 
 ## Key surfaces
 1. **Skill-tree map + import** (left rail, full-height, `surface-rail`) — Duolingo-style vertical winding path of 3D circular lesson nodes (locked/available/in-progress/mastered/exam states) with scroll-driven scrollytelling sky + seasonal×weather presets. Floating glass tab bar switches between 课程地图 / 导入课程 (sliding panels, shared sky background). Course mastery % + review-due badge as floating glass header. Full-height: panes are separated by surface depth, not borders. Left pane toggle via Ctrl+B or header button.
-2. **Thread tabs** (chat panel, top, ultra-thin row) — low-contrast text labels, active marked only by a 1px brand dot + semibold, no fill/border. Whole row opacity-70, hover → 100%. Gear menu (rename/archive/delete) on hover per tab. Auto-named from first message; truncated tabs show full name via GlobalTooltip on hover.
+2. **Thread tabs** (chat panel, top, ultra-thin row) — low-contrast text labels, active marked only by a 1px brand dot + semibold, no fill/border. Whole row opacity-70, hover → 100%. Gear menu (rename/archive/delete) on hover per tab (always visible on touch, where there is no hover). Auto-named from first message; truncated tabs show full name via GlobalTooltip on hover.
 3. **AI agent panel** (chat, middle, `surface-1`, minimal-reading-flow / claude.ai style) — content is the only protagonist, toolbars recede. Streaming chat with parts-based rendering (text / reasoning-foldable / tool-call with lucide Wrench/XCircle / proposal-apply). User messages: right-aligned faint tint, no bubble. AI messages: left-aligned, no bubble. Markdown with GFM, 80ch prose cap. Starter prompts as faint pills above input. **Soul pills inside the input box** (teaching persona 风格: 精讲/引导/实战, collapsible, `null` = off), each with lucide icon + tooltip explaining when to use. Cmd+K command palette.
 4. **Notebook** (right, persistent, `surface-2`) — two tabs in **segmented control** (讲解 / 笔记, deliberately different vocabulary from thread tabs which are pill-row): 讲解 = current node markdown content with persistent highlight + quote-to-chat; 笔记 = Cornell three-zone (理解/记录/练习). Tab vocabulary matches MapRail tabs (equal-flex capsule + brand/20 active).
 5. **Header** (over middle+right panes only, glass-fade) — transparent + backdrop-blur + bottom mask gradient (melts into content, no hard line). Left: layout toggles (PanelLeft/PanelRight) + logo. Right: global font A-/A+ → XP bar → settings gear → streak flame.
 6. **Review drawer** (overlay from map badge, `surface-0`) — four-quadrant SRS panel (overdue / short-term / long-term / inactive), session capped at 10, self-rating on review.
-7. **Settings drawer** (overlay from header gear, `surface-0`) — BYOK provider config, custom providers, AI-vision toggle, appearance & language.
+7. **Settings drawer** (overlay from header gear, `surface-0`) — BYOK provider config, custom providers, AI-vision toggle, appearance & language (incl. text size — the only entry on the single-pane tier, whose header has no A-/A+).
 
 ### Component primitives (v0.6)
 - **`btn-3d-brand`** = primary action everywhere (no `btn-3d-blue`, removed as orphan).
@@ -104,6 +104,13 @@ Banned: `text-[10px]`, `text-[11px]`, `text-xs` (all eliminated). When adding te
 - **`ConfirmCard`** — inline confirmation popover (portal to body), replaces ALL native `confirm()`. Danger actions get a full warning-colored border; regular confirmations stay neutral (the confirm button already carries the semantic color).
 - **`Toast`** with `severity` prop (success/error/warning/info/default), pill capsule with semantic lucide icon + tint, exit animation (no side-stripes — design-system ban).
 - **`GlobalTooltip`** — portal-based, follows mouse, left-bottom anchor. Any element with `data-tooltip` attribute gets hover tooltip. Use this for truncated titles, mode explanations, node names.
+
+### Touch hit areas (coarse pointers only, 2026-12-19)
+- **44px floor for every tappable target; what it looks like on desktop does not change.** Two utilities in `index.css`, both inside `@media (pointer: coarse)`: `.touch-hit` grows a transparent `::after` to 44×44 (targets with a visible fill or free space around them — layout untouched); `.touch-box` sets `min-width/height: 44px` (icon-only ghost buttons packed tightly together, where overlapping `::after`s would steal each other's taps — the icon is unchanged, only the box grows).
+- **Inside a horizontally scrolling row, only `.touch-hit`.** Growing boxes there widens the content and pushes trailing controls off-screen (the thread tabs did exactly that to the "+" button).
+- **Two `.touch-hit` targets need 44px between their centres.** Where their invisible areas overlap, the one later in the DOM wins and the other silently loses hit width. The last thread tab's gear sits right next to the "+", so that one tab gets extra trailing space on touch (the others are already clear).
+- **No hover-only affordances on touch.** `pointer-coarse:` / `pointer-fine:` variants are defined in `tailwind.config.ts`; anything revealed on hover carries `pointer-coarse:opacity-100` (thread gear menus, code copy, course-card actions), otherwise it is invisible on phones.
+- **Safe areas.** `viewport-fit=cover`; the header pads by `env(safe-area-inset-top)`, the chat pane by `env(safe-area-inset-bottom)`. Desktop insets are 0, so nothing changes there.
 
 ## What this is not
 - Not a chat app. The AI tutor serves learning, not general conversation. Off-curriculum questions get a gentle "this isn't in the current material" redirect.

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 import typography from "@tailwindcss/typography";
 
 export default {
@@ -235,5 +236,14 @@ export default {
       },
     },
   },
-  plugins: [typography],
+  plugins: [
+    typography,
+    // 指针能力变体(ui-polish 批次 2):触屏没有 hover,「悬浮才出现」的控件(会话齿轮 / 代码块复制 /
+    // 课程卡导出删除)靠 pointer-coarse:opacity-100 常显。此前本仓没定义这个变体——那三个类是死类,
+    // 构建产物里零条对应规则,手机上这些控件一直不可见。
+    plugin(({ addVariant }) => {
+      addVariant("pointer-coarse", "@media (pointer: coarse)");
+      addVariant("pointer-fine", "@media (pointer: fine)");
+    }),
+  ],
 } satisfies Config;

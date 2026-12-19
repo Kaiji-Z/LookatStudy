@@ -202,7 +202,7 @@ export function ThreadSwitcher({
                 ) : (
                   <button
                     onClick={(e) => openMenu(e, th.id)}
-                    className="flex items-center justify-center w-4 h-4 rounded text-ink-muted hover:text-ink-strong hover:bg-ink/5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-all"
+                    className="touch-hit flex items-center justify-center w-4 h-4 rounded text-ink-muted hover:text-ink-strong hover:bg-ink/5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-all"
                     data-testid={`thread-gear-${th.id.slice(0, 8)}`}
                     title={`${t("thread.actions.label")}: ${title}`}
                     aria-label={`${t("thread.actions.label")}: ${title}`}
@@ -216,7 +216,7 @@ export function ThreadSwitcher({
         {/* + 新建:纯图标,极淡 */}
         <button
           onClick={onCreate}
-          className="flex items-center justify-center w-6 h-6 ml-1 rounded text-ink-muted hover:text-brand hover:bg-ink/5 transition-colors shrink-0"
+          className="touch-hit flex items-center justify-center w-6 h-6 ml-1 rounded text-ink-muted hover:text-brand hover:bg-ink/5 transition-colors shrink-0"
           data-testid="thread-new"
           title={t("thread.new.label")}
           aria-label={t("thread.new.label")}

@@ -26,7 +26,7 @@ const SelfRatingCard = lazy(() => import("./components/ReviewPanel.js").then((m)
 import { nameAvatar } from "./lib/avatar.js";
 import { useCanvas } from "./lib/useCanvas.js";
 import { hasNoteMark } from "./lib/highlightText.js";
-import { useFontSize } from "./lib/useFontSize.js";
+import { useFontSize, type FontSize } from "./lib/useFontSize.js";
 import { ChatStream, extractArtifacts } from "./components/ChatStream.js";
 import { ChatComposer } from "./components/ChatComposer.js";
 import { CompanionCreature } from "./components/companion/CompanionCreature.js";
@@ -1461,6 +1461,8 @@ export default function App() {
           onClose={() => { setShowSettings(false); setSettingsFocusSection(null); }}
           focusSection={settingsFocusSection}
           onOpenModelManager={openModelManager}
+          fontSize={font.size}
+          onFontSet={font.set}
         />
       )}
 
@@ -1651,7 +1653,7 @@ function Header({
               onClick={onOpenSettings}
               data-testid="header-settings"
               aria-label={t("header.settings")}
-              className="text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800/50 transition-colors"
+              className="touch-box text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800/50 transition-colors"
               title={t("header.settings")}
             >
               <Settings className="w-4 h-4" />
@@ -1680,7 +1682,7 @@ function Header({
           <button
             onClick={onToggleLeft}
             data-testid="layout-toggle-left"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+            className={`touch-box w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
               leftVisible ? "text-neutral-500 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800" : "text-neutral-600 bg-neutral-200 dark:bg-neutral-800"
             }`}
             title={t("header.toggleLeft")}
@@ -1690,7 +1692,7 @@ function Header({
           <button
             onClick={onToggleRight}
             data-testid="layout-toggle-right"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+            className={`touch-box w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
               rightVisible ? "text-neutral-500 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800" : "text-neutral-600 bg-neutral-200 dark:bg-neutral-800"
             }`}
             title={t("header.toggleRight")}
@@ -1707,14 +1709,14 @@ function Header({
             onClick={() => onFontBump("down")}
             disabled={fontSize === "small"}
             data-testid="font-smaller"
-            className="text-label w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
+            className="touch-box text-label w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
             title={t("header.font.smaller")}
           >A-</button>
           <button
             onClick={() => onFontBump("up")}
             disabled={fontSize === "large"}
             data-testid="font-larger"
-            className="text-body w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
+            className="touch-box text-body w-7 h-7 flex items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-ink/5 disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
             title={t("header.font.larger")}
           >A+</button>
         </div>
@@ -1761,7 +1763,7 @@ function Header({
         <button
           onClick={onOpenSettings}
           data-testid="header-settings"
-          className="text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800/50 transition-colors"
+          className="touch-box text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800/50 transition-colors"
           title={t("header.settings")}
         >
           <Settings className="w-4 h-4" />
@@ -1782,7 +1784,7 @@ function HeaderAvatar({ profileName, onOpenProfile }: { profileName: string | nu
       data-testid="header-profile"
       aria-label={t("profile.header.open")}
       data-tooltip={t("profile.header.open")}
-      className="w-9 h-9 flex items-center justify-center rounded-full transition-transform hover:scale-105 shrink-0"
+      className="touch-hit w-9 h-9 flex items-center justify-center rounded-full transition-transform hover:scale-105 shrink-0"
       style={av ? { backgroundColor: av.bg, color: av.fg } : undefined}
     >
       {av ? (
@@ -1796,7 +1798,7 @@ function HeaderAvatar({ profileName, onOpenProfile }: { profileName: string | nu
 
 /* ---------- 设置抽屉 ---------- */
 
-function SettingsDrawer({ onClose, focusSection, onOpenModelManager }: { onClose: () => void; focusSection?: string | null; onOpenModelManager: (tab?: "main" | "vision") => void }) {
+function SettingsDrawer({ onClose, focusSection, onOpenModelManager, fontSize, onFontSet }: { onClose: () => void; focusSection?: string | null; onOpenModelManager: (tab?: "main" | "vision") => void; fontSize: FontSize; onFontSet: (size: FontSize) => void }) {
   const t = useLang();
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(panelRef, true);
@@ -1832,7 +1834,7 @@ function SettingsDrawer({ onClose, focusSection, onOpenModelManager }: { onClose
         </div>
         <div className="flex-1 overflow-y-auto">
           <Suspense fallback={null}>
-            <SettingsView onOpenModelManager={onOpenModelManager} />
+            <SettingsView onOpenModelManager={onOpenModelManager} fontSize={fontSize} onFontSet={onFontSet} />
           </Suspense>
         </div>
       </div>

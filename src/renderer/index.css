@@ -629,6 +629,69 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
 }
 
 /* ============================================================
+ * 触屏命中区(ui-polish 批次 2):视觉尺寸不变,命中 ≥44×44(手指命中底线)。
+ * 两种手法按位置选,粗指针才生效,细指针零变化:
+ *   .touch-hit  —— 伪元素外扩(absolute,不占布局)。用于带可见底色的目标(药丸/胶囊里的
+ *                  钮)或四周有 ≥(44−自身)/2 净空的图标钮;宽度本就 ≥44 的只往上下扩。
+ *   .touch-box  —— 盒子长到 ≥44(图标不变)。用于紧挨着排的图标钮——伪元素外扩会盖住
+ *                  邻居(定位元素画在普通流之上),长盒子让布局自己让位。
+ * 祖先 overflow:hidden/auto 会裁掉伪元素——那种位置只能用 touch-box。
+ * ============================================================ */
+@media (pointer: coarse) {
+  .touch-hit { position: relative; }
+  .touch-hit::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .touch-box {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* 会话标签行(横向滚动容器,「+」排在标签条末尾):齿轮与「+」只许 touch-hit——盒子长到 44 会给
+     每个标签加 27px,三个标签就把「+」滚出可视区(实测 390 宽下 x≈637)。外扩的伪元素会被滚动
+     容器沿上下裁掉,行给个最小高度让 44 高放得下。 */
+  [data-testid="thread-switcher"] > div {
+    min-height: 3rem;
+  }
+  /* 标题栏头像与设置齿轮紧挨着:头像的伪元素向右多出 3px 会压住齿轮左缘(实测齿轮命中宽掉到 41),让出净空 */
+  [data-testid="header-profile"] {
+    margin-right: 6px;
+  }
+  /* 齿轮伪元素(44 宽,重心在 17 宽的齿轮上,左右各伸出 13.5px)右缘被下一个标签的包裹层(relative,
+     DOM 在后)压掉 0.75px(实测命中宽 42.3):包裹层右衬从 pr-2 的 8.5px 换成 11.05px(是替换不是叠加),
+     下一个标签从齿轮右缘外 12.75px 挪到 15.3px,伪元素与它之间留出 1.8px 净空。 */
+  [data-testid="thread-switcher"] [role="tablist"] > div {
+    padding-right: 0.65rem;
+  }
+  /* 末位标签紧挨「+」(同为 touch-hit):齿轮中心到「+」中心只有 36.5px,放不下两个 44px,「+」(sticky
+     定位,DOM 在后)把齿轮右缘压掉 7.45px——实测 36×44(单会话态 ui-test 同读数;前面的标签不受影响,
+     所以多标签量测抓不到它)。末位标签右衬加到 22px:中心距 47.5px,两个命中区在 16/17/18px 字号下都
+     不相交。只给末位——其余标签与下一个标签之间已有净空,不白占横向空间。 */
+  [data-testid="thread-switcher"] [role="tablist"] > div:last-child {
+    padding-right: 22px;
+  }
+  /* 「+」钉在标签行右端:标签条是横向滚动容器、「+」排在条尾,条一宽它就被滚出可视区(实测 390 宽 x≈632、
+     1600 宽 x≈938,主构建同样),手机上新建会话入口实际点不到。sticky 让它始终留在行的右端;标签从它
+     下面滚过,所以给它与标签行同色的不透明底。滚到条尾时它回到自然位置(跟在最后一个标签后面)。 */
+  [data-testid="thread-new"] {
+    position: sticky;
+    right: 0.75rem;
+    padding-left: 0.375rem;
+    background: rgb(var(--surface-1-rgb));
+  }
+  /* 栏宽手柄的 44px 命中带(中线左右各 22px,通高)会盖住两侧顶行靠分界的条带:中栏会话行右端与右栏
+     笔记标签栏左端的控件在这一带里点不到。命中带从顶行之下开始(标签行高 3rem,留半 rem 余量)。 */
+  .pane-resize-handle::before {
+    top: 3.5rem;
+  }
+}
+
+/* ============================================================
  * 选区浮按钮(提问这段 / ✏️ 加笔记,2026-08-22 用户拍板):
  * - 固定单行永不换行(white-space 继承到按钮文字);
  * - 显示时机=指针松开/选区稳定(拖选途中一律隐藏,组件层 settle 门控);
@@ -1017,6 +1080,13 @@ html.light .md-shiki pre.shiki span {
   position: relative;
   background: transparent;
   z-index: 30;
+  /* 移动 web 安全区(ui-polish 批次 2):viewport-fit=cover 下避开刘海/状态栏。
+     Electron 桌面与无遮挡浏览器里 env() = 0,零变化。 */
+  padding-top: env(safe-area-inset-top);
+}
+/* 同上:中栏底部(输入卡)避开 home 条——padding 在 chat-panel 上,输入卡整体上移 */
+[data-testid="chat-panel"] {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .app-header::before {
   content: "";

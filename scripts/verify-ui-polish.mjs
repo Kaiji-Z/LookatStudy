@@ -22,8 +22,14 @@
  *   T11 颜色令牌 -rgb 与 oklch 源一致(:root / html.light / map-rail-scope 三个层逐对核对):
  *       Tailwind 工具类吃 -rgb,CSS 渐变吃 oklch 的 --x,两者必须是同一种颜色。口径 = 引擎实渲
  *       (Electron 44 canvas 逐个光栅化实测:越界 oklch 落在"原始换算值",不是降彩度映射值)
- *   T12 自注册与真 GUI 断言在场(verify:core 链含本套件;ui-test.ts 里 9 条 ui-polish 断言在场,
+ *   T12 自注册与真 GUI 断言在场(verify:core 链含本套件;ui-test.ts 里 12 条 ui-polish 断言在场,
  *       其中「减少动效 + 真朗读」两条仅在本机 kokoro 就绪时产生)+ 朗读跟句探针的两个易错点
+ *   T13 触屏命中区(批次 2):粗指针下 .touch-hit / .touch-box 在场且细指针零变化;清单内目标逐个挂了
+ *       工具类;会话标签行只许伪元素外扩(盒子长宽会把「+」挤出屏)+ 行最小高度;头像让出净空;
+ *       齿轮净空 / 「+」钉右端 / 栏宽手柄命中带避开顶行;设置药丸走 .touch-hit;pointer-coarse 变体有定义
+ *   T14 移动 web 安全区:viewport-fit=cover + 标题栏避让上 inset + 中栏避让下 inset
+ *   T15 字号入口:设置页「外观」有三档选择(单栏档没有标题栏 A-/A+,此前无入口)
+ *   T16 批次 2 的真 GUI 断言在场(粗指针命中区 / 安全区 / 字号入口恢复原值)
  *
  * 跑法: npx tsx scripts/verify-ui-polish.mjs (也被 verify:core 调用;tsx 是为了直测
  *       roving-tab / scroll-motion 两个纯函数模块)
@@ -459,6 +465,165 @@ const test = (name, fn) => {
   test("T12 朗读跟句探针读 Highlight 的 Range 原文、按讲解区朗读态按钮判起播", () => {
     assert.ok(ui.includes('h.values().next()'), "ui-test.ts: 探针没有取 Highlight 的 Range(会读成 [object Highlight])");
     assert.ok(ui.includes('[data-testid="node-content-speak-active"]'), "ui-test.ts: 探针没有按 node-content-speak-active 判朗读态");
+  });
+}
+
+/* ─────────────────── T13 – T15(批次 2:触屏与移动 web)─────────────────── */
+{
+  const css = read(join(RENDERER, "index.css"));
+  const blocks = cssBlocks(css);
+  const isCoarse = (b) => b.chain.some((c) => c.includes("(pointer: coarse)"));
+  test("T13 触屏命中区:粗指针下 .touch-hit(伪元素外扩到 ≥44)与 .touch-box(盒子长到 ≥44)在场,细指针零变化", () => {
+    const hit = blocks.filter((b) => isCoarse(b) && /\.touch-hit::after/.test(b.prelude));
+    assert.equal(hit.length, 1, "index.css: (pointer: coarse) 里缺少 .touch-hit::after 规则");
+    assert.ok(/width:\s*max\(100%,\s*44px\)/.test(hit[0].body) && /height:\s*max\(100%,\s*44px\)/.test(hit[0].body), ".touch-hit::after 命中盒必须是 max(100%, 44px) × max(100%, 44px)");
+    assert.ok(/position:\s*absolute/.test(hit[0].body), ".touch-hit::after 必须 absolute(不占布局)");
+    const box = blocks.filter((b) => isCoarse(b) && /\.touch-box/.test(b.prelude));
+    assert.equal(box.length, 1, "index.css: (pointer: coarse) 里缺少 .touch-box 规则");
+    assert.ok(/min-width:\s*44px/.test(box[0].body) && /min-height:\s*44px/.test(box[0].body), ".touch-box 必须 min-width/min-height: 44px");
+    // 细指针零变化:两条规则不得出现在 coarse 媒体之外
+    const outside = blocks.filter((b) => !isCoarse(b) && /\.touch-(hit|box)(::after)?\s*[,{]/.test(b.prelude) && b.body.trim() !== "");
+    assert.equal(outside.length, 0, `细指针下也出现了 touch-hit/touch-box 规则: ${outside.map((b) => b.prelude).join(" | ")}`);
+  });
+  // [文件, 定位标记, 期望的工具类, 说明]。图标钮(紧挨着排 / 与标签文字同组)用 touch-box 长盒子——
+  // 伪元素外扩会盖住邻居;带可见底色或四周有净空的用 touch-hit——视觉尺寸一个像素都不变。
+  const TOUCH = [
+    ["components/ThreadSwitcher.tsx", "thread-gear-${", "touch-hit", "会话齿轮(16px;盒子长宽会给每个标签加 27px,标签条膨胀把「+」滚出屏——实测踩过)"],
+    ["components/ThreadSwitcher.tsx", 'data-testid="thread-new"', "touch-hit", "新建会话 +(24px,标签条末尾,右侧是行的内边距)"],
+    ["components/Toast.tsx", 'aria-label={t("action.close")}', "touch-hit", "通知胶囊关闭钮(24px,带底色的胶囊内)"],
+    ["App.tsx", 'data-testid="layout-toggle-left"', "touch-box", "标题栏左栏开关(28px,2px 间距成组)"],
+    ["App.tsx", 'data-testid="layout-toggle-right"', "touch-box", "标题栏右栏开关(28px,2px 间距成组)"],
+    ["App.tsx", 'data-testid="font-smaller"', "touch-box", "标题栏 A-(28px,2px 间距成组)"],
+    ["App.tsx", 'data-testid="font-larger"', "touch-box", "标题栏 A+(28px,2px 间距成组)"],
+    ["App.tsx", 'data-testid="header-settings"', "touch-box", "标题栏设置齿轮(32px;窄/宽两种标题栏各一处)"],
+    ["App.tsx", 'data-testid="header-profile"', "touch-hit", "标题栏头像(36px 圆形,四周有净空)"],
+    ["components/MapRail.tsx", 'data-testid="map-search-btn"', "touch-hit", "地图搜索药丸(约 22px 高)"],
+    ["components/MapRail.tsx", "onClick={props.onOpenReview}", "touch-hit", "地图复习药丸(约 22px 高)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomOut}", "touch-box", "图卡缩小钮(24px,4px 间距成组)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomReset}", "touch-box", "图卡复位钮(24px)"],
+    ["components/artifacts/MermaidArtifact.tsx", "onClick={zoomIn}", "touch-box", "图卡放大钮(24px)"],
+  ];
+  test("T13 触屏命中区:批次 2 清单内的小目标都挂了命中区工具类", () => {
+    for (const [f, marker, cls, label] of TOUCH) {
+      const src = code(join(RENDERER, f));
+      let idx = src.indexOf(marker);
+      let n = 0;
+      assert.ok(idx >= 0, `${f}: 找不到「${label}」的标记 ${marker}`);
+      while (idx >= 0) {
+        const tag = enclosingOpenTag(src, idx);
+        assert.ok(/^<button\b/.test(tag), `${f}: 「${label}」的外层标签不是 <button>(${tag.slice(0, 40)})`);
+        const cm = tag.match(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{"([^"]*)"\})/);
+        assert.ok(cm, `${f}: 「${label}」没有静态 className`);
+        const names = (cm[1] ?? cm[2] ?? cm[3] ?? "").split(/\s+/);
+        assert.ok(names.includes(cls), `${f}: 「${label}」缺 .${cls}(实际 touch-* 类: ${names.filter((x) => x.startsWith("touch-")).join(" ") || "无"})`);
+        n++;
+        idx = src.indexOf(marker, idx + 1);
+      }
+      assert.ok(n >= 1, `${f}: 「${label}」出现次数为 0`);
+    }
+  });
+  // 实测回归锁:会话标签行是横向滚动容器、「+」排在标签条末尾。齿轮/加号用 touch-box(盒子长到 44)
+  // 会让每个标签宽 27px,三个标签就把「+」滚出可视区(390 宽下 x≈637)。所以这一行只许伪元素外扩;
+  // 外扩的伪元素会被 overflow-x 滚动容器沿上下裁掉——行的最小高度保证 44 高放得下。
+  test("T13 触屏命中区:会话标签条不因命中区变宽(齿轮/加号只走伪元素)+ 标签行最小高度 3rem + 头像让出右侧净空", () => {
+    const ts = code(join(RENDERER, "components/ThreadSwitcher.tsx"));
+    assert.ok(!ts.includes("touch-box"), "ThreadSwitcher.tsx: 出现 touch-box(会把标签条撑宽,把「+」挤出屏)");
+    const row = blocks.filter((b) => isCoarse(b) && b.prelude.includes('[data-testid="thread-switcher"] > div'));
+    assert.equal(row.length, 1, "index.css: (pointer: coarse) 里缺少标签行 [data-testid=\"thread-switcher\"] > div 规则");
+    assert.ok(row[0].body.includes("min-height: 3rem"), "标签行粗指针下必须 min-height: 3rem(伪元素 44 高不被滚动容器裁)");
+    const av = blocks.filter((b) => isCoarse(b) && b.prelude.includes('[data-testid="header-profile"]'));
+    assert.equal(av.length, 1, "index.css: (pointer: coarse) 里缺少 [data-testid=\"header-profile\"] 规则");
+    assert.ok(av[0].body.includes("margin-right: 6px"), "头像粗指针下必须让出右侧 6px(伪元素向右多 3px 会压住设置齿轮左缘)");
+  });
+  // 改后量测 + 主构建对照查实的四个触屏缺口(都不是细指针下的问题):
+  // ① 齿轮伪元素右缘被下一个标签的包裹层(relative,DOM 在后)压掉 0.75px,真实命中宽 42.3;
+  // ①' 末位标签的齿轮紧挨「+」(同为 touch-hit):两者中心只隔 36.5px,放不下两个 44px,「+」把齿轮右缘
+  //     压掉 7.45px——36×44(单会话态 ui-test 同读数;只影响末位标签,多标签量测抓不到);
+  // ② 「+」跟着标签条滚出可视区(390 宽 x≈632、1600 宽 x≈938——主构建同样),新建会话入口实际点不到;
+  // ③ 栏宽手柄 44px 命中带盖住两侧顶行靠分界的各 22px(中栏「+」/ 右栏首个标签都被吃掉一截)。
+  test("T13 触屏命中区:齿轮净空(标签包裹层右衬 0.65rem,末位 22px)/「+」钉在标签行右端(sticky + 不透明底)/栏宽手柄命中带从顶行之下开始", () => {
+    const one = (needle, what) => {
+      const b = blocks.filter((x) => isCoarse(x) && x.prelude === needle);
+      assert.equal(b.length, 1, `index.css: (pointer: coarse) 里缺少(或重复)${what}规则`);
+      return b[0].body;
+    };
+    assert.ok(one('[data-testid="thread-switcher"] [role="tablist"] > div', "标签包裹层").includes("padding-right: 0.65rem"), "标签包裹层粗指针下必须 padding-right: 0.65rem(齿轮伪元素 44 宽放得下,不压下一个标签)");
+    assert.ok(one('[data-testid="thread-switcher"] [role="tablist"] > div:last-child', "末位标签包裹层").includes("padding-right: 22px"), "末位标签包裹层粗指针下必须 padding-right: 22px(齿轮与「+」两个 44px 命中区放得下:中心距 47.5px)");
+    const plus = one('[data-testid="thread-new"]', "「+」");
+    assert.ok(plus.includes("position: sticky") && plus.includes("right: 0.75rem"), "「+」粗指针下必须 position: sticky + right: 0.75rem(钉在标签行右端,不随标签条滚走)");
+    assert.ok(plus.includes("background: rgb(var(--surface-1-rgb))"), "「+」钉住时标签从它下面滚过,必须有不透明底(与标签行同色)");
+    assert.ok(one(".pane-resize-handle::before", "栏宽手柄命中带").includes("top: 3.5rem"), "栏宽手柄命中带粗指针下必须 top: 3.5rem(顶行让给会话标签行 / 笔记标签栏)");
+  });
+  // 触屏上「悬浮才出现」的控件:会话齿轮 / 代码块复制 / 课程卡导出删除都写了 pointer-coarse:opacity-100
+  // (意图:触屏没有 hover,常显),但本仓从未定义这个 Tailwind 变体——构建产物里零条对应规则,三个类是死类,
+  // 手机上这些控件一直不可见(齿轮不可见却有 44 命中区 = 看不见却点得到)。
+  test("T13 触屏命中区:pointer-coarse / pointer-fine 变体在 Tailwind 配置里有定义(三处触屏常显的控件靠它)", () => {
+    const cfg = read(join(ROOT, "tailwind.config.ts"));
+    assert.ok(/addVariant\("pointer-coarse"/.test(cfg), "tailwind.config.ts: 没有 addVariant(\"pointer-coarse\", …)——TSX 里的 pointer-coarse:* 是死类");
+    assert.ok(/addVariant\("pointer-fine"/.test(cfg), "tailwind.config.ts: 没有 addVariant(\"pointer-fine\", …)");
+    const users = ["components/ThreadSwitcher.tsx", "components/CodeBlock.tsx", "components/MapRail.tsx"].filter((f) => code(join(RENDERER, f)).includes("pointer-coarse:"));
+    assert.equal(users.length, 3, `pointer-coarse: 的使用点变了(${users.join(", ")});新增使用点请同步 ui-test 的粗指针断言`);
+  });
+  // 改后量测抓到的缺口:设置页药丸高 39px(新加的字号三档与主题/语言/引擎药丸同一模板),
+  // 粗指针下不足 44。药丸四周有净空(行内 gap),用 touch-hit 只往上下扩。
+  test("T13 触屏命中区:设置页药丸(主题/字号/语言/引擎共用 pill 类)走 .touch-hit——实测药丸高 39px", () => {
+    const sv = code(join(RENDERER, "components/SettingsView.tsx"));
+    for (const name of ["pillInactiveCls", "pillActiveCls"]) {
+      const m = sv.match(new RegExp(`const ${name} =\\s*(?:\\n\\s*)?"([^"]*)"`));
+      assert.ok(m, `SettingsView.tsx: 找不到 ${name} 字符串常量`);
+      assert.ok(m[1].split(/\s+/).includes("touch-hit"), `SettingsView.tsx: ${name} 缺 .touch-hit`);
+    }
+    // 药丸模板只能经由这两个常量取类:直接在模板里写死类名的药丸会绕开命中区
+    const parts = sv.split("px-4 py-2 rounded-xl text-body font-bold transition-all ${").slice(1);
+    assert.ok(parts.length >= 10, `SettingsView.tsx: 药丸模板出现次数异常(${parts.length})`);
+    for (const p of parts) assert.ok(/pill(?:Active|Inactive)Cls/.test(p.slice(0, 200)), `SettingsView.tsx: 有药丸模板没走 pill 类常量: ${p.slice(0, 60)}`);
+  });
+  test("T14 移动 web 安全区:viewport-fit=cover + 标题栏避让上 inset + 中栏避让下 inset(Electron 桌面 env()=0 零变化)", () => {
+    const html = read(join(RENDERER, "index.html"));
+    assert.ok(/viewport-fit=cover/.test(html), "index.html: viewport meta 缺 viewport-fit=cover");
+    const top = blocks.filter((b) => /safe-area-inset-top/.test(b.body));
+    assert.ok(top.some((b) => /\.app-header/.test(b.prelude)), "index.css: .app-header 没有 padding-top: env(safe-area-inset-top)");
+    const bottom = blocks.filter((b) => /safe-area-inset-bottom/.test(b.body));
+    assert.ok(bottom.some((b) => /chat-panel/.test(b.prelude)), "index.css: 中栏(chat-panel)没有 padding-bottom: env(safe-area-inset-bottom)");
+  });
+  test("T15 字号入口:useFontSize 暴露 set,设置页「外观」有三档选择(单栏档没有标题栏 A-/A+,此前无入口)", () => {
+    const hook = code(join(RENDERER, "lib/useFontSize.ts"));
+    assert.ok(/return \{[^}]*\bset\b[^}]*\}/.test(hook), "useFontSize.ts: 没有返回 set(size)");
+    const sv = code(join(RENDERER, "components/SettingsView.tsx"));
+    assert.ok(sv.includes('data-testid="settings-font-size"'), "SettingsView: 缺 settings-font-size 容器");
+    assert.ok(sv.includes("data-testid={`settings-font-${size}`}"), "SettingsView: 三档按钮没有 data-testid=settings-font-<档>");
+    assert.ok(sv.includes("onClick={() => onFontSet(size)}"), "SettingsView: 三档按钮没有调用 onFontSet(档)");
+    assert.ok(sv.includes("aria-pressed={fontSize === size}"), "SettingsView: 三档按钮没有 aria-pressed 状态");
+    for (const k of ["small", "medium", "large"]) {
+      assert.ok(sv.includes(`{ size: "${k}" as FontSize, label: t("settings.fontSize.${k}") }`), `SettingsView: 缺 ${k} 档`);
+    }
+    const app = code(join(RENDERER, "App.tsx"));
+    assert.ok(/<SettingsDrawer[\s\S]{0,800}?onFontSet=\{font\.set\}/.test(app), "App.tsx: SettingsDrawer 没接 onFontSet={font.set}");
+    assert.ok(/<SettingsDrawer[\s\S]{0,800}?fontSize=\{font\.size\}/.test(app), "App.tsx: SettingsDrawer 没接 fontSize={font.size}");
+    const drawer = app.slice(app.indexOf("function SettingsDrawer"));
+    assert.ok(/<SettingsView[\s\S]{0,400}?fontSize=\{fontSize\}/.test(drawer) && /<SettingsView[\s\S]{0,400}?onFontSet=\{onFontSet\}/.test(drawer), "App.tsx: SettingsDrawer 没把 fontSize/onFontSet 透传给 SettingsView");
+    const i18n = code(join(RENDERER, "lib/i18n.ts"));
+    for (const k of ["label", "small", "medium", "large"]) {
+      const n = (i18n.match(new RegExp(`"settings\\.fontSize\\.${k}":`, "g")) || []).length;
+      assert.equal(n, 2, `i18n.ts: settings.fontSize.${k} 应中英各一条(实际 ${n})`);
+    }
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    assert.ok(ui.includes("settings font-size entry sets the html font size"), "ui-test.ts: 缺字号入口的 GUI 断言");
+  });
+  // 真 GUI 断言在场:ui-test 窗口本身是细指针桌面窗,靠 CDP 把两件事仿真出来——
+  //   Emulation.setTouchEmulationEnabled → (pointer: coarse) 成立,触屏命中区规则真的生效;
+  //   Emulation.setSafeAreaInsetsOverride → env(safe-area-inset-*) 取非零值(刘海屏)。
+  // (setEmulatedMedia 的 features 覆盖不了 pointer,实测;只能走触摸仿真。)
+  test("T16 真 GUI 断言在场(批次 2:粗指针命中区 / 安全区 / 字号入口恢复原值)", () => {
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    for (const m of [
+      "ui-polish: coarse pointer gives every batch-2 control a ≥44×44 hit area without changing what it looks like",
+      "ui-polish: notched-viewport insets push the header row and the composer clear of the insets (and clear back to zero)",
+      "ui-polish: settings font-size entry sets the html font size",
+      "Emulation.setTouchEmulationEnabled",
+      "Emulation.setSafeAreaInsetsOverride",
+      "var restoreKey = out.beforeKey",
+    ]) assert.ok(ui.includes(m), `ui-test.ts: 缺「${m}」`);
   });
 }
 

@@ -194,7 +194,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             <button
               onClick={zoomOut}
               disabled={zoom <= MIN_ZOOM}
-              className="w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
+              className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
               title={t("artifact.zoomOut")}
               data-testid="mermaid-zoom-out"
             >
@@ -202,7 +202,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             </button>
             <button
               onClick={zoomReset}
-              className="px-1.5 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 text-caption font-bold tabular-nums"
+              className="touch-box px-1.5 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 text-caption font-bold tabular-nums"
               title={t("artifact.zoomReset")}
               data-testid="mermaid-zoom-reset"
             >
@@ -211,7 +211,7 @@ export function MermaidArtifact({ data, variant = "card" }: { data: unknown; var
             <button
               onClick={zoomIn}
               disabled={zoom >= MAX_ZOOM}
-              className="w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
+              className="touch-box w-6 h-6 rounded border border-[var(--border)] text-ink-muted hover:bg-surface-3 disabled:opacity-30 text-label font-bold flex items-center justify-center"
               title={t("artifact.zoomIn")}
               data-testid="mermaid-zoom-in"
             >

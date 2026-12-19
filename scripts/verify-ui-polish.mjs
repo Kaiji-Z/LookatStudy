@@ -1099,6 +1099,66 @@ const test = (name, fn) => {
   test("T22 批次 3b 的真 GUI 断言在场(导入面板每段文字都坐在 ≥78% 暗底衬上)", () => {
     assert.ok(ui.includes("ui-polish: every text in the import panel sits on a dark backing"), "ui-test.ts: 缺导入面板底衬断言");
   });
+
+  // 左栏顶栏「复习」药丸(有待复习时):橙色文字压在橙色染色底上,底下只有 55% 的玻璃——月亮光晕飘到药丸
+  // 背后时实测 3.49:1(无头浏览器 14 秒 35 次采样 12 次不过线;天空相位凑巧时单次读数是 5.3,所以首版没发现)。
+  // 合成次序:玻璃先把天空压暗 → 药丸垫深色底 → 橙色染色 → 橙色文字。
+  const REVIEW = [250, 110, 29], RAIL = [8, 9, 11];
+  const mix = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t);
+  const moonBehindGlass = mix([240, 240, 240], RAIL, 0.55); // 月亮圆面正压在玻璃后面
+  const pillOver = (base, sheet, tint) => mix(mix(base, RAIL, sheet), REVIEW, tint);
+  test("T22 左栏顶栏复习药丸:垫 88% 深色底 + 18% 橙色染色,光晕 / 月亮圆面正压背后都 ≥4.5(悬停 22% 染色也过);不垫底、或只垫 78% 都不过", () => {
+    const halo = [37, 38, 41]; // 实测最差一帧的玻璃后合成底(由截图众数色 87,60,47 剥掉 20% 染色反推)
+    assert.ok(cr(pillOver(halo, 0.88, 0.18), REVIEW) >= 4.5, `光晕正压背后只有 ${cr(pillOver(halo, 0.88, 0.18), REVIEW).toFixed(2)}:1`);
+    assert.ok(cr(pillOver(moonBehindGlass, 0.88, 0.18), REVIEW) >= 4.5, `月亮圆面正压背后只有 ${cr(pillOver(moonBehindGlass, 0.88, 0.18), REVIEW).toFixed(2)}:1`);
+    assert.ok(cr(pillOver(moonBehindGlass, 0.88, 0.22), REVIEW) >= 4.5, `悬停态(染色 22%)月亮圆面正压背后只有 ${cr(pillOver(moonBehindGlass, 0.88, 0.22), REVIEW).toFixed(2)}:1`);
+    // 改前:没有深色底,20% 染色直接压在 55% 玻璃上——对账实测最差一帧的 3.49
+    assert.ok(Math.abs(cr([87, 60, 47], REVIEW) - 3.49) < 0.02, `对账失败:实测最差一帧的底色(87,60,47)对橙色文字应约等于 3.49,实算 ${cr([87, 60, 47], REVIEW).toFixed(2)}`);
+    assert.ok(cr(mix(halo, REVIEW, 0.2), REVIEW) < 4.5, "没有深色底(20% 染色直接压在玻璃上)在光晕正压背后不过线——这条证明深色底不能省");
+    // 数值不是随手定的:78% 底衬配 20% 染色,月亮圆面正压背后不过线
+    assert.ok(cr(pillOver(moonBehindGlass, 0.78, 0.2), REVIEW) < 4.5, "78% 深色底 + 20% 染色在月亮圆面正压背后不过线——这条证明 88% / 18% 不是随手定的");
+    // 白字药丸(搜索 / 没有到期时的复习):60% 白字压在 55% 玻璃上,云飘到背后(截图众数色 ≈ 162)时不过线;
+    // 垫 88% 深色底 + 5% 白染色后,云 / 月亮圆面正压背后都过(悬停 10% 也过)
+    const WHITE = [255, 255, 255];
+    const cloudBehindGlass = mix([162, 162, 162], RAIL, 0.55);
+    const whitePill = (base, tint) => mix(mix(base, RAIL, 0.88), WHITE, tint);
+    const textOn = (bg, a) => mix(bg, WHITE, a);
+    assert.ok(cr(textOn(mix(cloudBehindGlass, WHITE, 0.05), 0.6), mix(cloudBehindGlass, WHITE, 0.05)) < 4.5, "60% 白字直接压在 55% 玻璃上,云飘到背后不过线——这条证明深色底不能省");
+    assert.ok(cr(textOn(whitePill(cloudBehindGlass, 0.05), 0.6), whitePill(cloudBehindGlass, 0.05)) >= 4.5, `白字药丸:云正压背后只有 ${cr(textOn(whitePill(cloudBehindGlass, 0.05), 0.6), whitePill(cloudBehindGlass, 0.05)).toFixed(2)}:1`);
+    assert.ok(cr(textOn(whitePill(moonBehindGlass, 0.05), 0.6), whitePill(moonBehindGlass, 0.05)) >= 4.5, `白字药丸:月亮圆面正压背后只有 ${cr(textOn(whitePill(moonBehindGlass, 0.05), 0.6), whitePill(moonBehindGlass, 0.05)).toFixed(2)}:1`);
+    assert.ok(cr(textOn(whitePill(moonBehindGlass, 0.1), 0.6), whitePill(moonBehindGlass, 0.1)) >= 4.5, `白字药丸悬停态(10% 染色):月亮圆面正压背后只有 ${cr(textOn(whitePill(moonBehindGlass, 0.1), 0.6), whitePill(moonBehindGlass, 0.1)).toFixed(2)}:1`);
+  });
+  test("T22 左栏顶栏两个药丸:深色底规则在场(.rail-pill 白 5% / .rail-pill-review 橙 18%,都叠 88% 深色底),地图的搜索钮与复习钮都挂上、不再用只染不垫底的 bg-white/5、bg-review/20", () => {
+    const blocks = cssBlocks(read(join(RENDERER, "index.css")));
+    const rule = blocks.filter((x) => x.prelude === ".rail-pill-review");
+    const hover = blocks.filter((x) => x.prelude === ".rail-pill-review:hover");
+    assert.equal(rule.length, 1, "index.css: 缺 .rail-pill-review 规则(或重复)");
+    assert.equal(hover.length, 1, "index.css: 缺 .rail-pill-review:hover 规则(或重复)");
+    assert.ok(/rgb\(var\(--review-rgb\) \/ 0\.18\)/.test(rule[0].body), ".rail-pill-review 的染色层应是 rgb(var(--review-rgb) / 0.18)");
+    assert.ok(/rgb\(var\(--surface-rail-rgb\) \/ 0\.88\)/.test(rule[0].body), ".rail-pill-review 的深色底应是 rgb(var(--surface-rail-rgb) / 0.88)");
+    assert.ok(/rgb\(var\(--review-rgb\) \/ 0\.22\)/.test(hover[0].body), ".rail-pill-review:hover 的染色层应是 22%");
+    assert.ok(/rgb\(var\(--surface-rail-rgb\) \/ 0\.88\)/.test(hover[0].body), ".rail-pill-review:hover 也要带 88% 深色底");
+    const raw = read(join(RENDERER, "components/MapRail.tsx"));
+    // 标签属性里有三元表达式(props.dueCount > 0 ? …),不能用 [^>]* 截到第一个 > 为止——截到它的 testid 为止
+    const btn = raw.match(/<button onClick=\{props\.onOpenReview\}[\s\S]*?data-testid="map-review-badge"/);
+    assert.ok(btn, "MapRail.tsx: 找不到地图的复习钮(onOpenReview)");
+    assert.ok(/rail-pill-review ring-1 ring-review\/30/.test(btn[0]), "复习钮有待复习时应挂 rail-pill-review");
+    assert.ok(!/bg-review\/20/.test(btn[0]), "复习钮不得再用 bg-review/20(染色直接压在 55% 玻璃上,光晕飘到背后只有 3.49:1)");
+    assert.ok(/"rail-pill ring-1 ring-white\/10"/.test(btn[0]), "复习钮没有到期项时应挂 rail-pill");
+    assert.ok(!/bg-white\/5/.test(btn[0]), "复习钮不得再用 bg-white/5(60% 白字压在 55% 玻璃上,云飘到背后不过线)");
+    // 白字药丸(.rail-pill):5% 白染色叠 88% 深色底,悬停 10%
+    const pillRule = blocks.filter((x) => x.prelude === ".rail-pill");
+    const pillHover = blocks.filter((x) => x.prelude === ".rail-pill:hover");
+    assert.equal(pillRule.length, 1, "index.css: 缺 .rail-pill 规则(或重复)");
+    assert.equal(pillHover.length, 1, "index.css: 缺 .rail-pill:hover 规则(或重复)");
+    assert.ok(/rgb\(255 255 255 \/ 0\.05\)/.test(pillRule[0].body) && /rgb\(var\(--surface-rail-rgb\) \/ 0\.88\)/.test(pillRule[0].body), ".rail-pill 应是 5% 白染色叠在 88% 深色底上");
+    assert.ok(/rgb\(255 255 255 \/ 0\.1\)/.test(pillHover[0].body) && /rgb\(var\(--surface-rail-rgb\) \/ 0\.88\)/.test(pillHover[0].body), ".rail-pill:hover 应是 10% 白染色叠在 88% 深色底上");
+    // 这个钮的 testid 写在 className 前面,要截到标签结束(类名串以 transition-colors"> 收尾)
+    const search = raw.match(/<button onClick=\{\(\) => setSearchOpen\(true\)\}[\s\S]*?transition-colors">/);
+    assert.ok(search, "MapRail.tsx: 找不到地图的搜索钮");
+    assert.ok(/rail-pill ring-1 ring-white\/10/.test(search[0]), "搜索钮应挂 rail-pill");
+    assert.ok(!/bg-white\/5/.test(search[0]), "搜索钮不得再用 bg-white/5(60% 白字压在 55% 玻璃上,云飘到背后不过线)");
+  });
 }
 
 /* ───────────────────────── T23 ───────────────────────── */

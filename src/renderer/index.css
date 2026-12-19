@@ -405,6 +405,31 @@ html.light .map-rail-scope .rail-glass .hover\:text-brand:hover { color: rgb(var
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+/* 地图顶栏的两个药丸(搜索 / 复习)与有待复习时的复习药丸:55% 玻璃挡不住云和月晕——白字 60% 压在云背后
+ * 实算 3.8:1、复习药丸(橙字压橙染色)月晕飘到背后实测 3.49:1(14 秒 35 次采样 12 次不过线;天空相位凑巧时
+ * 单次读数是 5.3)。药丸自己垫 88% 的深色底,颜色只做淡染色(白 5% / 悬停 10%;橙 18% / 悬停 22%):
+ * 云、月晕、月亮圆面正压背后 12 个读数全部过线,最低 4.58(复习药丸悬停、月亮圆面正压背后)。verify-ui-polish T22
+ * 实算;两层背景用渐变写(一个元素上叠两层半透明底的唯一办法)。 */
+.rail-pill {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)),
+    linear-gradient(rgb(var(--surface-rail-rgb) / 0.88), rgb(var(--surface-rail-rgb) / 0.88));
+}
+.rail-pill:hover {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.1)),
+    linear-gradient(rgb(var(--surface-rail-rgb) / 0.88), rgb(var(--surface-rail-rgb) / 0.88));
+}
+.rail-pill-review {
+  background:
+    linear-gradient(rgb(var(--review-rgb) / 0.18), rgb(var(--review-rgb) / 0.18)),
+    linear-gradient(rgb(var(--surface-rail-rgb) / 0.88), rgb(var(--surface-rail-rgb) / 0.88));
+}
+.rail-pill-review:hover {
+  background:
+    linear-gradient(rgb(var(--review-rgb) / 0.22), rgb(var(--review-rgb) / 0.22)),
+    linear-gradient(rgb(var(--surface-rail-rgb) / 0.88), rgb(var(--surface-rail-rgb) / 0.88));
+}
 
 /* 会话标签行静止不透明度:未选中标签是 ink-muted 乘行不透明度。原来的 0.7 只有 4.0:1(暗色)/
    3.4:1(浅色);暗色提到 0.8(ThreadSwitcher 的 opacity-80),浅色要 0.85。Tailwind 的

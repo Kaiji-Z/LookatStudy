@@ -120,7 +120,7 @@ Banned: `text-[10px]`, `text-[11px]`, `text-xs` (all eliminated). When adding te
 - **`text-brand` used as text reads `brand-dark` in the light theme.** Brand green is a surface colour (buttons, progress); as text on white it needs the darker shade.
 - **Semantic colours on the left rail's dark glass panels stay dark-valued in the light theme.** Panels there carry `.rail-glass`; brand / accent / gold / warning / review / exam resolve to their dark-theme values inside it, so a light-mode brand green never lands on dark glass.
 - **Small bold digits get no alpha.** A count rendered with an opacity modifier loses ~0.3–0.4:1 at pixel level to anti-aliasing (the header's streak-freeze count read 4.2:1 at 80% opacity).
-- **Text over the animated rail sky sits on a dark sheet.** The import panel's rows, CTA and form use `.rail-sheet` (84%) / `.rail-sheet-row` (78%); white text there is at least 60% opaque (placeholders 55%), which holds ≥5.1:1 with the moon directly underneath.
+- **Text over the animated rail sky sits on a dark sheet.** The import panel's rows, CTA and form use `.rail-sheet` (84%) / `.rail-sheet-row` (78%); white text there is at least 60% opaque (placeholders 55%), which holds ≥5.1:1 with the moon directly underneath. The map's top-bar pills (search / review) carry their own dark base the same way (`.rail-pill`, `.rail-pill-review`): a pill that is only a tint on the glass drops to 3.5–3.8:1 when a cloud or the moon's halo passes behind it.
 - **`text-brand` on the rail's dark glass stays brand green in the light theme.** The darker `brand-dark` shade is for light backgrounds; on dark glass it read 4.38:1.
 
 ### Review drawer and exam result (2026-12-19)

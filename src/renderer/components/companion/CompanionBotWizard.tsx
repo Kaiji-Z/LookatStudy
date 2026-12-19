@@ -18,6 +18,7 @@ import { useLang } from "../../lib/i18n.js";
 import { refreshActivePack } from "../../lib/companion/custom-pack-store.js";
 import { VEH_PICKABLE, VEH_THEMES } from "../../lib/companion/veh-themes.ts";
 import { useFocusTrap } from "../../lib/useFocusTrap.js";
+import { useEscapeKey } from "../../lib/useEscapeKey.js";
 
 interface CutPreview {
   route: string;
@@ -82,6 +83,8 @@ export function CompanionBotWizard({ onClose, onSaved }: { onClose: () => void; 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(panelRef, true);
+  // Esc 只关这一层(叠在设置抽屉上时抽屉不动)
+  useEscapeKey(onClose, true, panelRef);
 
   // 识图调用实测 ~7s:秒表让"在工作"可见
   useEffect(() => {

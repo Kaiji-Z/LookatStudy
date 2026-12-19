@@ -5,12 +5,14 @@
  * 惰性取回,模块级缓存避免重复 IPC),点击全屏灯箱查看。
  * 文本文件:FileText chip(正文已内联 content 给 LLM,气泡只显示名字)。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, X } from "lucide-react";
 import type { ChatAttachmentRef } from "@shared/types";
 import type { ChatMessagePart } from "@shared/part-accumulator";
 import { api } from "../lib/api.js";
 import { useLang } from "../lib/i18n.js";
+import { useFocusTrap } from "../lib/useFocusTrap.js";
+import { useEscapeKey } from "../lib/useEscapeKey.js";
 
 /** 历史附件 data-url 的模块级缓存(同一文件跨消息只拉一次)。 */
 const dataUrlCache = new Map<string, string>();
@@ -62,19 +64,23 @@ function AttachmentImage({ ref_, onOpen }: { ref_: ChatAttachmentRef; onOpen: (s
   );
 }
 
-/** 灯箱:全屏遮罩 + 原图,点击任意处关闭。 */
+/**
+ * 灯箱:全屏遮罩 + 原图,点击任意处关闭。
+ * 模态三件套(此前只有 role=dialog 一件):焦点进来(关闭钮)、Esc 关、关闭后焦点还原到缩略图。
+ * Esc 走 useEscapeKey——一次 Esc 只关最上一层,不连带触发 App 的全局 Esc。
+ */
 function Lightbox({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const t = useLang();
+  const boxRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(boxRef, true);
+  useEscapeKey(onClose, true, boxRef);
   return (
     <div
+      ref={boxRef}
       role="dialog"
+      aria-modal="true"
       aria-label={name}
+      tabIndex={-1}
       className="fixed inset-0 z-[70] bg-black/80 flex items-center justify-center p-8 cursor-zoom-out animate-[toast-enter_.15s_ease-out]"
       onClick={onClose}
       data-testid="attachment-lightbox"
@@ -82,7 +88,7 @@ function Lightbox({ src, name, onClose }: { src: string; name: string; onClose: 
       <img src={src} alt={name} className="max-w-full max-h-full object-contain rounded-lg shadow-elevated" />
       <button
         type="button"
-        aria-label="close"
+        aria-label={t("action.close")}
         onClick={onClose}
         className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
       >

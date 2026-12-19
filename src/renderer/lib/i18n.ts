@@ -474,6 +474,9 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.no_key": "未配 key",
     "model.manager.no_selection": "在左侧选择一个 provider 查看详情",
     "model.manager.key_saved": "已保存",
+    "model.manager.load_failed": "模型列表加载失败",
+    "model.manager.retry": "重试",
+    "model.manager.empty": "没有匹配的 provider",
 
     // —— v0.38 设置抽屉模型卡/看图状态卡 ——
     "settings.modelcard.manage": "管理模型",
@@ -1423,6 +1426,9 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.no_key": "No key",
     "model.manager.no_selection": "Select a provider on the left to see details",
     "model.manager.key_saved": "Saved",
+    "model.manager.load_failed": "The model list failed to load",
+    "model.manager.retry": "Retry",
+    "model.manager.empty": "No providers match",
 
     // —— v0.38 drawer model card / vision status card ——
     "settings.modelcard.manage": "Manage models",

@@ -26,6 +26,7 @@ import { Plus, CheckCircle2, XCircle, Wrench, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import type { ProviderPresetInfo, CustomProvider, DshImportSummary } from "@shared/types";
 import { ConfirmCard } from "./ConfirmCard.js";
+import { Overlay } from "./Overlay.js";
 import { CustomProviderForm } from "./CustomProviderForm.js";
 import { Toggle } from "./Toggle.js";
 import { useTheme, type ThemeMode } from "../lib/useTheme.js";
@@ -705,18 +706,13 @@ function CompanionContent() {
           )}
           {/* 自制包选择弹窗:点项=激活+切形态;色点=换载具(面板在弹窗内);×=删除 */}
           {customPickOpen && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-              data-noswipe=""
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("companion.pick.custom.title")}
-              onClick={() => setCustomPickOpen(false)}
+            <Overlay
+              onClose={() => setCustomPickOpen(false)}
+              label={t("companion.pick.custom.title")}
             >
               <div
                 className="relative w-full max-w-md max-h-[85dvh] flex flex-col rounded-2xl bg-surface-0 border border-[var(--border)] shadow-elevated p-4"
                 data-testid="custom-pack-list"
-                onClick={(e) => e.stopPropagation()}
               >
                 <div className="text-body font-medium text-ink-strong mb-3">{t("companion.pick.custom.title")}</div>
                 <div className="min-h-0 overflow-y-auto">
@@ -799,22 +795,17 @@ function CompanionContent() {
                 )}
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
           {/* Shimeji 包选择弹窗:点项=激活+切形态;×=删除 */}
           {shimejiPickOpen && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-              data-noswipe=""
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("companion.pick.shimeji.title")}
-              onClick={() => setShimejiPickOpen(false)}
+            <Overlay
+              onClose={() => setShimejiPickOpen(false)}
+              label={t("companion.pick.shimeji.title")}
             >
               <div
                 className="relative w-full max-w-md max-h-[85dvh] flex flex-col rounded-2xl bg-surface-0 border border-[var(--border)] shadow-elevated p-4"
                 data-testid="shimeji-pack-list"
-                onClick={(e) => e.stopPropagation()}
               >
                 <div className="text-body font-medium text-ink-strong mb-3">{t("companion.pick.shimeji.title")}</div>
                 <div className="min-h-0 overflow-y-auto">
@@ -900,20 +891,15 @@ function CompanionContent() {
                 )}
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
           {createOpen && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-              data-noswipe=""
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("companion.create.title")}
-              onClick={() => setCreateOpen(false)}
+            <Overlay
+              onClose={() => setCreateOpen(false)}
+              label={t("companion.create.title")}
             >
               <div
                 className="relative w-full max-w-md rounded-2xl bg-surface-0 border border-[var(--border)] shadow-elevated p-4"
-                onClick={(e) => e.stopPropagation()}
               >
                 <div className="text-body font-medium text-ink-strong mb-3">{t("companion.create.title")}</div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -945,7 +931,7 @@ function CompanionContent() {
                 </div>
                 <p className="text-caption text-ink-faint mt-3 text-center">{t("companion.create.hint")}</p>
               </div>
-            </div>
+            </Overlay>
           )}
           {shimejiImportOpen && (
             <ShimejiImportDialog

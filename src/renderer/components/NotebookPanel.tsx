@@ -15,6 +15,7 @@ import type { ContentNode, CanvasItem, NoteSourceAnchor, NodeAsset } from "@shar
 import ReactMarkdown from "react-markdown";
 import { useMarkdownPipeline } from "../lib/math-plugins.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
+import { Skeleton } from "./Skeleton.js";
 import { api } from "../lib/api.js";
 import { applyPersistentMarksByText, applyPersistentMarksHighlight, supportsHighlightMarks, getNoteRange, getLastNoteRangeInContainer, flashNoteRange, flashMark, getTextModel, rangeToOffsets, markReadingSentence, clearReadingMark, resetReadingCursor, setLastNoteMark, centerReadingRangeInView } from "../lib/highlightText.js";
 import { normalizeMathNotation } from "../lib/math-normalize.js";
@@ -33,6 +34,8 @@ const ArtifactRenderer = lazy(() => import("./artifacts/index.js").then((m) => (
 const CanvasStage = lazy(() => import("./CanvasStage.js").then((m) => ({ default: m.CanvasStage })));
 
 export type NotebookTab = "content" | "notes" | "board";
+/** 标签栏里的顺序(方向键按它走,到头回绕) */
+const NOTEBOOK_TABS: readonly NotebookTab[] = ["content", "notes", "board"];
 
 /** Translate function shape returned by useLang(). */
 type TranslateFn = (key: string, vars?: Record<string, string | number>) => string;
@@ -110,6 +113,23 @@ export function NotebookPanel({
     onUserTabChange?.();
   };
 
+  // 方向键导航(标签栏的标准键盘行为;此前三个标签只能靠 Tab 一个个经过,方向键全无反应):
+  // ←/→ 在标签间移动并自动激活,到头回绕;Home / End 跳首尾。preventDefault——方向键不然会滚页面。
+  // 焦点跟着走:漫游 tabindex 下非当前标签不在 Tab 序里,但程序化 focus 不受 tabIndex 限制,可以同步移。
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const onTablistKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = NOTEBOOK_TABS.indexOf(tab);
+    let next: NotebookTab | null = null;
+    if (e.key === "ArrowRight") next = NOTEBOOK_TABS[(idx + 1) % NOTEBOOK_TABS.length]!;
+    else if (e.key === "ArrowLeft") next = NOTEBOOK_TABS[(idx - 1 + NOTEBOOK_TABS.length) % NOTEBOOK_TABS.length]!;
+    else if (e.key === "Home") next = NOTEBOOK_TABS[0]!;
+    else if (e.key === "End") next = NOTEBOOK_TABS[NOTEBOOK_TABS.length - 1]!;
+    if (!next) return;
+    e.preventDefault();
+    handleTabClick(next);
+    tablistRef.current?.querySelector<HTMLElement>(`[data-testid="tab-${next}"]`)?.focus();
+  };
+
   // 当前节点的笔记数(用于 tab badge)
   const nodeItems = selectedNode
     ? items.filter((i) => i.nodeId === selectedNode.id)
@@ -131,7 +151,13 @@ export function NotebookPanel({
           中性非当前 + lucide 图标)。容器底色用稳定深色(surface-3/60)替代
           左栏的毛玻璃——右栏底色不是动态天空,不需要 blur,但语法形态对齐。 */}
       <div className="px-3 pt-3 pb-1 shrink-0" data-testid="notebook-tabs">
-        <div className="flex p-1 rounded-lg gap-1 bg-ink/[0.08]" role="tablist" aria-label="Notebook">
+        <div
+          ref={tablistRef}
+          className="flex p-1 rounded-lg gap-1 bg-ink/[0.08]"
+          role="tablist"
+          aria-label="Notebook"
+          onKeyDown={onTablistKeyDown}
+        >
           <TabBtn
             label={t("notebook.tab.explain")}
             icon={BookOpen}
@@ -158,7 +184,13 @@ export function NotebookPanel({
       </div>
 
       {/* 内容区:tab 切换时内容滑入(PROPERTY.md motion: 状态传达,150-250ms) */}
-      <div className="flex-1 overflow-y-auto min-h-0 animate-tab-slide" key={tab} ref={scrollRef} role="tabpanel">
+      <div
+        className="flex-1 overflow-y-auto min-h-0 animate-tab-slide"
+        key={tab}
+        ref={scrollRef}
+        role="tabpanel"
+        aria-labelledby={`notebook-tab-${tab}`}
+      >
         {tab === "board" ? (
           /* 黑板:全宽画布(CanvasStage)—— 大幅产物自适应容器宽高(contain 适屏),
              与笔记区的内联卡片区分;点阵底纹 + 底部缩放工具条;只显示最新一件。 */
@@ -173,7 +205,7 @@ export function NotebookPanel({
                 </div>
                 <div className="flex-1 min-h-0 px-2 pb-2">
                   <div className="h-full rounded-xl overflow-hidden bg-surface-0/60 border border-[var(--border-faint)]">
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<Skeleton testId="board-skeleton" className="h-full w-full" />}>
                       <CanvasStage testid="board-canvas-stage">
                         <ArtifactRenderer data={canvasArtifact.output} variant="canvas" />
                       </CanvasStage>
@@ -1199,7 +1231,7 @@ function CanvasItemCard({
 
       {/* 产物内容 */}
       <div className="text-label">
-        {parsed ? <Suspense fallback={null}><ArtifactRenderer data={parsed} onQuizAnswered={handleQuizAnswered} /></Suspense> : <div className="text-ink-muted">{t("notebook.artifact.broken")}</div>}
+        {parsed ? <Suspense fallback={<Skeleton className="h-28 w-full" testId="artifact-skeleton" />}><ArtifactRenderer data={parsed} onQuizAnswered={handleQuizAnswered} /></Suspense> : <div className="text-ink-muted">{t("notebook.artifact.broken")}</div>}
       </div>
 
       {/* 时间 */}
@@ -1239,8 +1271,11 @@ function TabBtn({
     <button
       onClick={onClick}
       data-testid={testid}
+      id={`notebook-${testid}`}
       role="tab"
       aria-selected={active}
+      // 漫游 tabindex:只有当前标签在 Tab 序里,其余靠方向键到达(三个标签各占一个 Tab 站位会拖慢键盘遍历)
+      tabIndex={active ? 0 : -1}
       className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-md text-label font-bold transition-colors ${
         active
           ? "bg-brand/20 text-brand"

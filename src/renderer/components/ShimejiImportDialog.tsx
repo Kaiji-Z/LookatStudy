@@ -12,6 +12,7 @@ import { ExternalLink, X } from "lucide-react";
 
 import { useLang } from "../lib/i18n.js";
 import { useFocusTrap } from "../lib/useFocusTrap.js";
+import { useEscapeKey } from "../lib/useEscapeKey.js";
 import { refreshActiveShimeji } from "../lib/companion/shimeji-pack-store.js";
 
 interface CharacterPreview {
@@ -37,6 +38,8 @@ export function ShimejiImportDialog({ onClose, onImported }: { onClose: () => vo
   const panelRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   useFocusTrap(panelRef, true);
+  // Esc 只关这一层(叠在设置抽屉上时抽屉不动)
+  useEscapeKey(onClose, true, panelRef);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ importId: string; characters: CharacterPreview[]; selected: Set<string> } | null>(null);

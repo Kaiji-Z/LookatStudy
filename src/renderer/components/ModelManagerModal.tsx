@@ -18,10 +18,12 @@ import { formatTokenCount } from "@shared/token-estimate";
 import { api } from "../lib/api.js";
 import { useLang } from "../lib/i18n.js";
 import { useFocusTrap } from "../lib/useFocusTrap.js";
+import { useEscapeKey } from "../lib/useEscapeKey.js";
 import { ConfirmCard } from "./ConfirmCard.js";
 import { CustomProviderForm } from "./CustomProviderForm.js";
 import { ModelDiscoveryPanel } from "./ModelDiscoveryPanel.js";
 import { ModelVisionTab } from "./ModelVisionTab.js";
+import { Skeleton } from "./Skeleton.js";
 
 export type ModelManagerTab = "main" | "vision";
 
@@ -65,14 +67,9 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
   useFocusTrap(panelRef, true);
   const [activeTab, setActiveTab] = useState<ModelManagerTab>(tab);
 
-  /* Esc 关闭(useFocusTrap 只管 Tab 循环) */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Esc 只关这一层(useEscapeKey 的栈):叠在设置抽屉上时抽屉不动。原先是一个手写的 window 冒泡监听,
+  // 抽屉接了捕获阶段的 Esc 之后它就再也收不到按键(抽屉关了、弹窗留着)。
+  useEscapeKey(onClose, true, panelRef);
 
   /* ---------- 数据(自取,ModelPicker 模式) ---------- */
   const [presets, setPresets] = useState<ProviderPresetInfo[]>([]);
@@ -83,6 +80,9 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
   const [overlay, setOverlay] = useState<Record<string, { added: CustomProvider["models"]; fetchedAt?: string }>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 加载失败(此前 catch 后直接当「已加载」——弹窗就是一个空壳,看不出是出错了还是真没有 provider)。
+  // 只在一件数据都没拿到时顶替主界面;已经有过数据、后续刷新失败则保留旧数据不打扰。
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -112,7 +112,9 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
         return provider ?? "glm";
       });
       setLoaded(true);
-    } catch {
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
       setLoaded(true);
     }
   }, []);
@@ -176,9 +178,69 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
   // 抽屉会反过来盖住弹窗(2026-09-19 手机端实测);ConfirmCard(z-60 portal 到 body
   // 末尾)同层级靠 DOM 序仍在其上
   if (!loaded) {
+    // 加载骨架:形状照着成品摆(标题 + 分段 / 左列表 / 右详情)。此前是一个 60vh 高的空白壳,
+    // 懒加载 chunk 与五路 IPC 期间用户看到的是「弹窗开了但里面什么都没有」。
     return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
-        <div ref={panelRef} role="dialog" aria-modal="true" aria-label={t("model.manager.title")} className="w-[min(880px,94vw)] h-[60dvh] rounded-2xl bg-surface-0 shadow-elevated" onClick={(e) => e.stopPropagation()} />
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("model.manager.title")}
+          tabIndex={-1}
+          className="w-[min(880px,94vw)] h-[60dvh] rounded-2xl bg-surface-0 shadow-elevated p-4 flex flex-col gap-4"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-7 w-40 rounded-full" />
+          </div>
+          <div className="flex gap-4 flex-1 min-h-0">
+            <div className="w-60 shrink-0 flex flex-col gap-2 overflow-hidden" data-testid="model-manager-skeleton">
+              <Skeleton className="h-8 w-full shrink-0" />
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton key={i} className="h-8 w-full shrink-0" />
+              ))}
+            </div>
+            <Skeleton className="flex-1 h-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 一件数据都没拿到 + 上次加载失败:可见的错误态 + 重试(此前静默空白)
+  const hasData = presets.length > 0 || customs.length > 0;
+  if (loadError !== null && !hasData) {
+    const retry = () => {
+      setLoadError(null);
+      setLoaded(false);
+      void load();
+    };
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("model.manager.title")}
+          tabIndex={-1}
+          className="w-[min(480px,94vw)] rounded-2xl bg-surface-0 shadow-elevated p-6 flex flex-col items-center gap-3 text-center"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <XCircle className="w-8 h-8 text-warning" aria-hidden />
+          <div className="text-body text-ink-strong" role="alert" data-testid="model-manager-error">
+            {t("model.manager.load_failed")}
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={retry} data-testid="model-manager-retry" className="btn-3d-brand px-3 py-1.5 text-label">
+              {t("model.manager.retry")}
+            </button>
+            <button type="button" onClick={onClose} className="btn-3d-neutral px-3 py-1.5 text-label">
+              {t("action.close")}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -190,6 +252,7 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
         role="dialog"
         aria-modal="true"
         aria-label={t("model.manager.title")}
+        tabIndex={-1}
         className="w-[min(880px,94vw)] max-h-[86dvh] rounded-2xl bg-surface-0 shadow-elevated flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -364,6 +427,12 @@ function MainTabPane({
               </button>
             );
           })}
+          {/* 筛空提示:搜索词对不上任何 provider(或真的一家都没有)时此前什么都不渲染,像列表坏了 */}
+          {filteredPresets.length === 0 && filteredCustoms.length === 0 && (
+            <div className="w-full px-2 py-6 text-center text-label text-ink-faint shrink-0" data-testid="model-manager-empty">
+              {t("model.manager.empty")}
+            </div>
+          )}
           <button
             onClick={() => setShowCustomForm((s) => !s)}
             className="shrink-0 w-full flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-dashed border-[var(--border)] text-ink-muted hover:border-ink-muted hover:text-ink-strong text-label transition-colors"

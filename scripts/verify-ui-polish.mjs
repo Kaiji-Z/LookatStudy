@@ -1178,5 +1178,230 @@ const test = (name, fn) => {
   });
 }
 
+/* ───────────────────────── T24 批次 4:Overlay 原语 + 设置抽屉三个内联弹窗 ───────────────────────── */
+{
+  const ovPath = join(RENDERER, "components/Overlay.tsx");
+  test("T24 Overlay 原语在场:遮罩 + Esc 走 useEscapeKey + useFocusTrap + role=dialog/aria-modal/aria-label + data-noswipe", () => {
+    assert.ok(existsSync(ovPath), "components/Overlay.tsx 不存在");
+    const src = code(ovPath);
+    assert.ok(src.includes("useFocusTrap("), "Overlay 必须用 useFocusTrap 把焦点困在面板里(卸载还原焦点)");
+    assert.ok(src.includes("useEscapeKey("), "Overlay 的 Esc 必须走 useEscapeKey(捕获阶段、只关最上层)");
+    // 面板作为唯一子元素传进来,Overlay 用 cloneElement 往它身上注入这几项——所以断言的是注入对象里的写法。
+    // (不能改成「面板的 className / data-testid 写成 Overlay 的属性」:verify-shimeji T16 用字面量锁着
+    //  Shimeji 包列表面板上的 max-h-[85dvh] 与 data-testid,面板 JSX 必须原样留在 SettingsView。)
+    assert.ok(src.includes("cloneElement("), "Overlay 必须把 dialog 属性注入到传入的面板上(cloneElement)");
+    assert.ok(/role: "dialog"/.test(src), "Overlay 面板必须 role=dialog");
+    assert.ok(/"aria-modal": "true"/.test(src), "Overlay 面板必须 aria-modal=true");
+    assert.ok(/"aria-label": label/.test(src), "Overlay 面板必须带 aria-label");
+    assert.ok(/tabIndex: -1/.test(src), "面板必须 tabIndex=-1(空列表没有任何可聚焦元素时,焦点落在面板自身)");
+    assert.ok(/data-noswipe=""/.test(src), "Overlay 遮罩必须 data-noswipe(单栏档滑屏切换豁免)");
+    // 遮罩点击关闭、面板内部点击不关:注入给面板的 onClick 必须 stopPropagation
+    assert.ok(/onClick: \(e(?::[^)]*)?\) => e\.stopPropagation\(\)/.test(src), "Overlay 面板必须拦下点击,不能点面板内部也关");
+  });
+  const sv = code(join(RENDERER, "components/SettingsView.tsx"));
+  test("T24 设置抽屉的三个内联弹窗(自制包选择 / Shimeji 包选择 / 新建伴学)全部迁到 Overlay,手写遮罩清零", () => {
+    assert.ok(!sv.includes("fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"), "SettingsView.tsx 仍有手写弹层遮罩(三个内联弹窗应全部走 Overlay)");
+    assert.equal(sv.split("<Overlay").length - 1, 3, "SettingsView.tsx 应恰好 3 处 <Overlay");
+    for (const closer of ["setCustomPickOpen(false)", "setShimejiPickOpen(false)", "setCreateOpen(false)"]) {
+      const i = sv.indexOf(`<Overlay`);
+      assert.ok(i >= 0, "SettingsView.tsx 没有 <Overlay");
+      assert.ok(sv.includes(`onClose={() => ${closer}}`), `缺 Overlay 的 onClose={() => ${closer}}`);
+    }
+    // 既有 testid 不得改名(别的断言与 ui-test 都靠它们找元素);面板 JSX 原样留在调用处
+    for (const panel of ['data-testid="custom-pack-list"', 'data-testid="shimeji-pack-list"']) {
+      assert.ok(sv.includes(panel), `SettingsView.tsx: 缺 ${panel}(既有 testid 不得改名)`);
+    }
+    // role=dialog 不再手写在遮罩上(此前三个弹窗的遮罩挂着 role/aria-modal 却没有焦点陷阱)
+    const stray = sv.match(/role="dialog"\s+aria-modal="true"\s+aria-label=\{t\("companion\.(pick|create)\./g) ?? [];
+    assert.equal(stray.length, 0, "SettingsView.tsx 的三个内联弹窗不得再手写 role=dialog 遮罩");
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T24 批次 4 的真 GUI 断言在场(设置抽屉内联弹窗:焦点困在弹窗内 / Esc 只关弹窗不关抽屉)", () => {
+    assert.ok(ui.includes("ui-polish: settings' inline modals trap focus and close on Escape"), "ui-test.ts: 缺内联弹窗焦点陷阱断言");
+  });
+  // 施工中摸出来的同病:抽屉自己也只靠 App 的全局 Esc(写的是「有进行中的会话才响应」)——没有会话时
+  // (刚开屏没选课 / 选了没有会话的课时)按 Esc 抽屉关不掉。弹窗迁到 Overlay 后,同一次 Esc 不能再连带关抽屉,
+  // 抽屉必须自己接 Esc:弹窗 → 抽屉逐层关。
+  const app = read(join(ROOT, "src/renderer/App.tsx"));
+  test("T24 设置抽屉自己也响应 Esc(此前只靠 App 的全局 Esc:没有会话时抽屉关不掉)", () => {
+    const i = app.indexOf("function SettingsDrawer(");
+    const body = i >= 0 ? app.slice(i, app.indexOf("\n}", i)) : "";
+    assert.ok(body.length > 0, "App.tsx: 找不到 SettingsDrawer");
+    assert.ok(/useEscapeKey\(/.test(body), "SettingsDrawer 必须用 useEscapeKey(没有会话时 Esc 也要能关抽屉)");
+    assert.ok(/import \{[^}]*\buseEscapeKey\b[^}]*\} from "\.\/lib\/useEscapeKey\.js";/.test(app), "App.tsx 应从 lib/useEscapeKey.js 引入 useEscapeKey");
+    assert.ok(ui.includes("ui-polish: settings drawer closes on Escape even when no thread is active"), "ui-test.ts: 缺抽屉 Esc 断言");
+  });
+}
+
+/* ───────────────────────── T25 批次 4:Esc 只关最上层 + 灯箱 + 命令面板 ───────────────────────── */
+{
+  const hookPath = join(RENDERER, "lib/useEscapeKey.ts");
+  test("T25 useEscapeKey:捕获阶段挂 window + stopPropagation + 最上层才响应 + 焦点在别的弹层里时不抢", () => {
+    assert.ok(existsSync(hookPath), "lib/useEscapeKey.ts 不存在");
+    const src = code(hookPath);
+    // App 的全局 Esc 也挂在 window 上,按注册序先跑——只有捕获阶段能拦在它前面
+    assert.ok(/addEventListener\("keydown", \w+, true\)/.test(src), "useEscapeKey 必须在捕获阶段监听");
+    assert.ok(src.includes("stopPropagation()"), "useEscapeKey 必须 stopPropagation(一次 Esc 只关最上层,不连带关掉设置抽屉)");
+    assert.ok(/const stack/.test(src) && /stack\[stack\.length - 1\]/.test(src), "useEscapeKey 必须有「最上层才响应」的栈");
+    assert.ok(src.includes("confirm-card"), "焦点落在别的弹层(ConfirmCard)里时不得抢 Esc");
+  });
+  const av = code(join(RENDERER, "components/AttachmentView.tsx"));
+  test("T25 附件灯箱补齐 aria-modal + 焦点陷阱;Esc 走 useEscapeKey;关闭钮标签走 i18n", () => {
+    const a = av.indexOf("function Lightbox("), b = av.indexOf("export function UserAttachments");
+    const body = a >= 0 && b > a ? av.slice(a, b) : "";
+    assert.ok(body.length > 200, "AttachmentView.tsx: 找不到 Lightbox");
+    assert.ok(/aria-modal="true"/.test(body), "灯箱必须 aria-modal=true");
+    assert.ok(body.includes("useFocusTrap("), "灯箱必须 useFocusTrap(焦点困住、关闭还原到缩略图)");
+    assert.ok(body.includes("useEscapeKey("), "灯箱的 Esc 必须走 useEscapeKey");
+    assert.ok(!/aria-label="close"/.test(body), "灯箱关闭钮的 aria-label 不得写死英文");
+  });
+  const cp = code(join(RENDERER, "components/CommandPalette.tsx"));
+  test("T25 命令面板自己响应 Esc(没有会话时 App 的全局 Esc 不工作,此前面板关不掉)", () => {
+    assert.ok(cp.includes("useEscapeKey("), "CommandPalette 必须用 useEscapeKey");
+  });
+  const cm = code(join(RENDERER, "components/ContextMeter.tsx"));
+  // 这一条从现码起就是绿的(弹层已声明 role=dialog + 标签),是回归守卫,不属于「先证红」那一类。
+  test("T25 上下文用量弹层:触发钮声明 aria-haspopup=dialog,面板就必须是 role=dialog 且带标签(非模态,不困焦点)", () => {
+    assert.ok(cm.includes('aria-haspopup="dialog"'), "ContextMeter 触发钮应声明 aria-haspopup=dialog");
+    const i = cm.indexOf('data-testid="composer-context-panel"');
+    const panel = i >= 0 ? cm.slice(Math.max(0, i - 600), i + 400) : "";
+    assert.ok(panel.length > 0, "ContextMeter.tsx: 找不到弹层面板");
+    assert.ok(/role="dialog"/.test(panel), "上下文用量弹层面板必须 role=dialog");
+    assert.ok(/aria-label=/.test(panel), "上下文用量弹层面板必须带 aria-label");
+    assert.ok(!/aria-modal/.test(panel) && !cm.includes("useFocusTrap("), "上下文用量弹层是非模态弹层,不得 aria-modal / 困焦点");
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T25 批次 4 的真 GUI 断言在场(命令面板在无会话时也能 Esc 关掉)", () => {
+    assert.ok(ui.includes("ui-polish: command palette closes on Escape even when no thread is active"), "ui-test.ts: 缺命令面板 Esc 断言");
+  });
+}
+
+/* ───────────────────────── T26 批次 4:骨架屏与状态(黑板 / 模型管理 / 画像) ───────────────────────── */
+{
+  const skPath = join(RENDERER, "components/Skeleton.tsx");
+  test("T26 最小 Skeleton 在场(aria-hidden + animate-pulse;减少动效由全局守卫压成静态)", () => {
+    assert.ok(existsSync(skPath), "components/Skeleton.tsx 不存在");
+    const src = code(skPath);
+    assert.ok(/aria-hidden="true"/.test(src), "Skeleton 必须 aria-hidden(装饰性占位不进读屏)");
+    assert.ok(src.includes("animate-pulse"), "Skeleton 必须 animate-pulse");
+  });
+  const nb = code(join(RENDERER, "components/NotebookPanel.tsx"));
+  test("T26 黑板画布 / 笔记区产物的 Suspense 不再 fallback={null}(懒加载 chunk 期间是骨架,不是空白)", () => {
+    assert.ok(!nb.includes("<Suspense fallback={null}>"), "NotebookPanel.tsx 仍有 Suspense fallback={null}");
+    assert.ok(/<Suspense fallback=\{<Skeleton/.test(nb), "NotebookPanel.tsx 的 Suspense 应以 Skeleton 兜底");
+    assert.ok(nb.includes('data-testid="board-skeleton"') || nb.includes('testId="board-skeleton"'), "NotebookPanel.tsx: 黑板骨架应带 data-testid=board-skeleton");
+  });
+  const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
+  test("T26 模型管理:加载中有骨架、加载失败有可见错误 + 重试、列表筛空有提示(不再静默空白)", () => {
+    const loading = mm.slice(mm.indexOf("if (!loaded) {"), mm.indexOf("if (!loaded) {") + 900);
+    assert.ok(loading.length > 100 && /<Skeleton/.test(loading), "加载态应以 Skeleton 占位(此前是一个空白壳)");
+    assert.ok(/const \[loadError, setLoadError\]/.test(mm), "ModelManagerModal 没有加载失败状态(此前 catch 后静默当成功)");
+    assert.ok(/model\.manager\.load_failed/.test(mm) && /model\.manager\.retry/.test(mm), "缺「加载失败」文案或「重试」按钮");
+    assert.ok(/model\.manager\.empty/.test(mm), "缺列表筛空提示(此前什么都不渲染)");
+    // 失败不得再被吞:catch 里必须记错
+    assert.ok(!/catch \{\s*setLoaded\(true\);\s*\}/.test(mm), "加载失败的 catch 仍被吞成「已加载」");
+  });
+  const i18n = read(join(RENDERER, "lib/i18n.ts"));
+  test("T26 模型管理的新文案中英双语都在场", () => {
+    for (const k of ["model.manager.load_failed", "model.manager.retry", "model.manager.empty"]) {
+      assert.equal(i18n.split(`"${k}":`).length - 1, 2, `i18n.ts: 键 ${k} 应中英各一条`);
+    }
+  });
+  const pm = code(join(RENDERER, "components/PersonalProfileModal.tsx"));
+  // 更正:这条断言初版把占位数写成 2(只数了「我声明的 / AI 建议的」);实现时发现第三区「AI 记住的」在开关状态
+  // 读回来之前也是同一个裸「…」,一共三处,一并换成骨架。
+  test("T26 个人资料三个区(我声明的 / AI 建议的 / AI 记住的)加载中是骨架,不再是一个裸「…」", () => {
+    assert.ok(!/>\s*…\s*<\/(div|span|p)>/.test(pm), "PersonalProfileModal 仍有裸省略号占位");
+    assert.equal(pm.split("<Skeleton").length - 1, 3, "PersonalProfileModal 的三个加载占位都应是 Skeleton");
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T26 批次 4 的真 GUI 断言在场(画像「我声明的」是表单,不是裸省略号)", () => {
+    assert.ok(ui.includes("ui-polish: profile modal's declared section shows a form, never a bare ellipsis"), "ui-test.ts: 缺画像声明区断言");
+  });
+}
+
+/* ───────────────────────── T27 批次 4:笔记标签页方向键 ───────────────────────── */
+{
+  const nb = code(join(RENDERER, "components/NotebookPanel.tsx"));
+  test("T27 笔记标签页支持方向键(tablist onKeyDown:←/→/Home/End 移动并自动激活,漫游 tabindex)", () => {
+    const a = nb.indexOf("const onTablistKeyDown");
+    const body = a >= 0 ? nb.slice(a, a + 900) : "";
+    assert.ok(body.length > 100, "NotebookPanel.tsx: 找不到 onTablistKeyDown");
+    for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) {
+      assert.ok(body.includes(`"${key}"`), `onTablistKeyDown 缺 ${key} 分支`);
+    }
+    assert.ok(/onKeyDown=\{onTablistKeyDown\}/.test(nb), "role=tablist 必须接 onKeyDown={onTablistKeyDown}");
+    assert.ok(/tabIndex=\{active \? 0 : -1\}/.test(nb), "TabBtn 必须漫游 tabindex(当前标签 0,其余 -1)");
+    assert.ok(nb.includes("e.preventDefault()"), "方向键必须 preventDefault(否则页面跟着滚)");
+  });
+  const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+  test("T27 批次 4 的真 GUI 断言在场(笔记标签方向键,真实按键)", () => {
+    assert.ok(ui.includes("ui-polish: notebook tabs move and activate with arrow keys"), "ui-test.ts: 缺笔记标签方向键断言");
+  });
+}
+
+/* ────────── T28 批次 4 追加:叠在抽屉上的另外三个弹层 + 模型管理的焦点陷阱 ────────── */
+// 批次 4 主体做完后实测出来的(不是推的):设置抽屉自己接了 useEscapeKey(捕获阶段 + stopPropagation)
+// 之后,凡是叠在抽屉上、没走这个钩子的弹层都收不到 Esc——模型管理(自带一个冒泡阶段的监听)变成
+// 「抽屉关了、弹窗留着」;Shimeji 导入弹窗 / 自制伴学向导(本来就没有 Esc 处理)连抽屉一起没。
+// 另:模型管理的焦点陷阱从来没生效过——挂载时渲染的是没有可聚焦元素的加载壳,面板自己也不可聚焦,
+// 焦点从没进过弹窗,Tab 会跑到背后的抽屉里。
+{
+  const hookPath = join(RENDERER, "lib/useEscapeKey.ts");
+  test("T28 useEscapeKey 认「自己还在最前面」:被没进栈的弹层整个盖住时让位;每个调用点都传入自己那一层的元素", () => {
+    const src = code(hookPath);
+    assert.ok(/elementFromPoint\(/.test(src), "useEscapeKey 必须按「实际画在最前面的元素」判断自己是否被盖住(不能看焦点:有的弹窗不把焦点移进来)");
+    assert.ok(/rootRef\?\.current/.test(src), "useEscapeKey 必须接收调用方那一层的元素(rootRef)");
+    // 光有辅助函数不算:按键处理里必须真的调用它(变异闭环里「只删调用、留定义」曾经漏过)
+    assert.ok(src.includes("coveredByOtherLayer(root)"), "useEscapeKey 的按键处理必须真的调用 coveredByOtherLayer(root),不能只定义不调");
+    // 所有调用点都必须是 useEscapeKey(回调, true, 某个 ref):不传根元素的那一层没法判断自己有没有被盖住
+    const bad = [];
+    for (const f of files) {
+      const c = code(f);
+      for (const m of c.matchAll(/(?<!function )useEscapeKey\(([^()]*)\)/g)) {
+        if (!/^\s*[\w.]+,\s*true,\s*\w+\s*$/.test(m[1])) bad.push(`${rel(f)}: useEscapeKey(${m[1].trim()})`);
+      }
+    }
+    assert.deepEqual(bad, [], "useEscapeKey 的调用点必须都写成 useEscapeKey(回调, true, 根元素 ref)");
+    const n = files.reduce((acc, f) => acc + [...code(f).matchAll(/(?<!function )useEscapeKey\(/g)].length, 0);
+    assert.ok(n >= 7, `接入 useEscapeKey 的弹层应有 7 处(抽屉 / 命令面板 / 灯箱 / Overlay / 模型管理 / Shimeji 导入 / 向导),实际 ${n}`);
+  });
+  test("T28 叠在设置抽屉上的另外三个弹层(模型管理 / Shimeji 导入 / 自制伴学向导)各自接 Esc,模型管理原来的手写监听拆掉", () => {
+    for (const [file, label] of [
+      ["components/ModelManagerModal.tsx", "模型管理"],
+      ["components/ShimejiImportDialog.tsx", "Shimeji 导入弹窗"],
+      ["components/companion/CompanionBotWizard.tsx", "自制伴学向导"],
+    ]) {
+      const src = code(join(RENDERER, file));
+      assert.ok(/useEscapeKey\(onClose,\s*true,\s*panelRef\)/.test(src), `${label}(${file})必须 useEscapeKey(onClose, true, panelRef)——否则叠在抽屉上时 Esc 归抽屉`);
+    }
+    const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
+    // 两处都响应 = 一次 Esc 关两层;模型管理只留 useEscapeKey 这一处
+    assert.ok(!/window\.addEventListener\("keydown"/.test(mm), "模型管理原来自带的 window 冒泡监听必须拆掉");
+  });
+  test("T28 模型管理的焦点陷阱真的生效:三个面板都可聚焦,焦点落在面板自身时 Tab / Shift+Tab 也在面板内回绕", () => {
+    const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
+    const panels = mm.match(/<div\s+ref=\{panelRef\}\s+role="dialog"[\s\S]*?>/g) ?? [];
+    assert.equal(panels.length, 3, "模型管理应有三个带 panelRef 的 role=dialog 面板(加载 / 失败 / 正常)");
+    for (const p of panels) {
+      assert.ok(/tabIndex=\{-1\}/.test(p), "模型管理的每个面板都要 tabIndex={-1}(加载壳里没有可聚焦元素时,焦点落在面板自身)");
+    }
+    const trap = code(join(RENDERER, "lib/useFocusTrap.ts"));
+    assert.equal(trap.split("document.activeElement === container").length - 1, 2, "useFocusTrap: 焦点在容器自身时,Tab 与 Shift+Tab 两个分支都要按「到边界」处理");
+  });
+  test("T28 批次 4 追加的真 GUI 断言在场(叠在抽屉上的三个弹层各关各的 / 让位给盖在上面的弹层 / 模型管理加载骨架与焦点)", () => {
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    for (const name of [
+      "ui-polish: model manager shows a skeleton while loading and keeps focus inside",
+      "ui-polish: Escape in the model manager closes only the model manager",
+      "ui-polish: Escape closes the Shimeji import dialog on its own",
+      "ui-polish: Escape closes the companion wizard on its own",
+      "ui-polish: an overlay with its own Escape handler on top of the drawer gets the key first",
+    ]) {
+      assert.ok(ui.includes(name), `ui-test.ts: 缺断言「${name}」`);
+    }
+  });
+}
+
 console.log(`\n${passed === total ? "ALL PASS" : "FAILED"}: ${passed}/${total}`);
 if (passed !== total) process.exit(1);

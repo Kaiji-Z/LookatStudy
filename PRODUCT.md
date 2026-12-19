@@ -127,6 +127,11 @@ Banned: `text-[10px]`, `text-[11px]`, `text-xs` (all eliminated). When adding te
 - **Review drawer: due lessons first.** When lessons are due, they are the primary action — brand 3D buttons with full titles — and "交错复习" steps down to the secondary button; with nothing due, interleaved review is the primary action. Every course section shows its progress bar (0% as an empty track).
 - **Exam result: one alignment axis.** Title and score block on the left; section headings and question rows share that left edge; the actions sit at the right edge.
 
+### Overlays, loading states and tab bars (2026-12-19)
+- **Escape closes one layer at a time.** Escape belongs to the topmost layer: a modal over the settings drawer closes first, the drawer on the next press. Focus lands inside an overlay when it opens and returns to what opened it — from the first frame, loading state included. With nothing selected (no course, no session) Escape still closes the command palette and the settings drawer. Every dialog opened from the settings drawer (the model manager, the Shimeji import dialog, the companion wizard) obeys the same rule, and a layer that is completely covered by another overlay lets that overlay have the key.
+- **Loading states are skeletons.** While a lazy chunk or a data request is in flight, the shape of what is coming is shown; a blank panel or a bare "…" never stands in for loading. A failed load says so and offers a retry — it must not look like "there is nothing to show".
+- **Tab bars answer the keyboard.** Arrow keys move between tabs and select them; Home / End jump to the ends. Only the selected tab sits in the Tab order.
+
 ## What this is not
 - Not a chat app. The AI tutor serves learning, not general conversation. Off-curriculum questions get a gentle "this isn't in the current material" redirect.
 - Not a gamification casino. No virtual currency, no leaderboards that punish, no loss-aversion mechanics. Game-like feedback exists to motivate learning, full stop.

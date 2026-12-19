@@ -61,12 +61,12 @@ export function useFocusTrap(
       const first = currentFocusables[0]!;
       const last = currentFocusables[currentFocusables.length - 1]!;
       if (e.shiftKey) {
-        if (document.activeElement === first || !container.contains(document.activeElement)) {
+        if (document.activeElement === first || document.activeElement === container || !container.contains(document.activeElement)) {
           e.preventDefault();
           last.focus();
         }
       } else {
-        if (document.activeElement === last) {
+        if (document.activeElement === last || document.activeElement === container) {
           e.preventDefault();
           first.focus();
         }

@@ -58,6 +58,7 @@ import {
 } from "./lib/pane-resize.js";
 import { PaneResizeHandle } from "./components/PaneResizeHandle.js";
 import { useFocusTrap } from "./lib/useFocusTrap.js";
+import { useEscapeKey } from "./lib/useEscapeKey.js";
 import { scrollIntoViewMotion } from "./lib/scroll-motion.js";
 import { CelebrationLayer } from "./components/CelebrationLayer.js";
 import { celebrate } from "./lib/celebration.js";
@@ -1802,6 +1803,9 @@ function SettingsDrawer({ onClose, focusSection, onOpenModelManager, fontSize, o
   const t = useLang();
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(panelRef, true);
+  // 抽屉自己接 Esc:App 的全局 Esc 写的是「有进行中的会话才响应」,没有会话时(刚开屏没选课 /
+  // 选了没有会话的课时)抽屉关不掉;抽屉里的弹窗叠在上面时,Esc 归弹窗(useEscapeKey 的栈)。
+  useEscapeKey(onClose, true, panelRef);
   /* 定位区段(如开屏"更换伴学伙伴"→companion):内容是 lazy chunk,分两次尝试滚动 */
   useEffect(() => {
     if (!focusSection) return;

@@ -14,6 +14,7 @@ import { useLang, useLangValue } from "../lib/i18n.js";
 import { useFocusTrap } from "../lib/useFocusTrap.js";
 import { useToast } from "./Toast.js";
 import { ConfirmCard } from "./ConfirmCard.js";
+import { Skeleton } from "./Skeleton.js";
 import { ProfileEditForm } from "./ProfileEditForm.js";
 import {
   mbtiDisplay,
@@ -172,7 +173,8 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
           {profile ? (
             <ProfileEditForm t={t} locale={locale} profile={profile} onSave={saveProfile} testIdPrefix="pf" />
           ) : (
-            <div className="text-label text-ink-faint">…</div>
+            // 画像要一次 IPC 往返才到:加载中给骨架(标签 + 输入 × 2 的形状),不再是一个裸「…」
+            <Skeleton lines={4} className="max-w-xs" testId="profile-declared-skeleton" />
           )}
         </section>
 
@@ -180,7 +182,7 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
         <section className="flex flex-col gap-3" data-testid="profile-section-suggestions">
           <SectionTitle icon={<Lightbulb size={16} className="text-accent" />} label={t("profile.section.suggestions")} />
           {proposals === null ? (
-            <div className="text-label text-ink-faint">…</div>
+            <Skeleton lines={2} className="max-w-sm" testId="profile-suggestions-skeleton" />
           ) : pending.length === 0 ? (
             <div className="rounded-xl bg-surface-1 p-3 text-label text-ink-muted" data-testid="profile-suggest-empty">
               {t("profile.suggest.empty")}
@@ -253,7 +255,7 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
         <section className="flex flex-col gap-3" data-testid="profile-section-memory">
           <SectionTitle icon={<Brain size={16} className="text-accent" />} label={t("profile.section.memory")} />
           {memoryOn === null ? (
-            <div className="text-label text-ink-faint">…</div>
+            <Skeleton lines={3} className="max-w-sm" testId="profile-memory-skeleton" />
           ) : !memoryOn ? (
             <div className="rounded-xl bg-surface-1 p-4 flex flex-col gap-3" data-testid="profile-memory-off">
               <div>

@@ -2452,6 +2452,65 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     });
   }
 
+  // ── ui-polish 批次 4:笔记标签页支持方向键(真实按键)──────────────────────────────
+  // 此前三个标签是没有 tabIndex 约定的 button(role=tab):方向键 / Home / End 全无反应,键盘用户只能
+  // 一路 Tab。真实按键(sendInputEvent):→ 右移并自动激活、到尾回绕;← 左移;End / Home 跳尾 / 首。
+  // 漫游 tabindex:只有当前标签在 Tab 序里(aria-selected=false 的标签 tabIndex=-1);
+  // tabpanel 的 aria-labelledby 指向当前标签。结束时点回「讲解」(后面的断言读讲解区)。
+  {
+    const tapKey = async (keyCode: string) => {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+      await new Promise((r) => setTimeout(r, 40));
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      await new Promise((r) => setTimeout(r, 160));
+    };
+    const tabStateJs = `
+      (function() {
+        var tabs = document.querySelectorAll('[data-testid="notebook-tabs"] [role="tab"]');
+        var sel = document.querySelector('[data-testid="notebook-tabs"] [role="tab"][aria-selected="true"]');
+        var a = document.activeElement;
+        var panel = document.querySelector('[data-testid="notebook-panel"] [role="tabpanel"]');
+        return {
+          selected: sel ? sel.getAttribute('data-testid') : null,
+          selectedId: sel ? sel.id : null,
+          focus: a ? (a.getAttribute('data-testid') || a.tagName) : null,
+          focusIsTab: !!(a && a.getAttribute('role') === 'tab'),
+          inactiveInTabOrder: Array.prototype.filter.call(tabs, function(b){ return b.getAttribute('aria-selected') !== 'true' && b.tabIndex === 0; }).length,
+          panelLabelledBy: panel ? panel.getAttribute('aria-labelledby') : null,
+        };
+      })()
+    `;
+    const steps: Array<Record<string, any>> = [];
+    let tabError: string | undefined;
+    try {
+      win.focus();
+      win.webContents.focus();
+      await jsTimeout(win.webContents, `(function(){ var b = document.querySelector('[data-testid="tab-content"]'); if (b) b.focus(); return true; })()`);
+      await new Promise((r) => setTimeout(r, 120));
+      steps.push({ key: "(起点:聚焦「讲解」)", ...(await jsTimeout(win.webContents, tabStateJs)) });
+      for (const key of ["Right", "Right", "Right", "Left", "End", "Home"]) {
+        await tapKey(key);
+        steps.push({ key, ...(await jsTimeout(win.webContents, tabStateJs)) });
+      }
+    } catch (e) {
+      tabError = String(e);
+    }
+    // 还原:点回「讲解」标签(点标签是既有交互,不依赖方向键)
+    await jsTimeout(win.webContents, `(function(){ var b = document.querySelector('[data-testid="tab-content"]'); if (b && b.getAttribute('aria-selected') !== 'true') b.click(); return true; })()`).catch(() => {});
+    // 期望序列:讲解 → 笔记 → 黑板 →(回绕)讲解 →(← 回绕)黑板 → End 黑板 → Home 讲解
+    const expected = ["tab-content", "tab-notes", "tab-board", "tab-content", "tab-board", "tab-board", "tab-content"];
+    const ok = tabError === undefined && steps.length === expected.length
+      && steps.every((s, i) => s.error === undefined && s.selected === expected[i] && s.focus === expected[i] && s.focusIsTab === true)
+      && steps[expected.length - 1]?.inactiveInTabOrder === 0
+      && steps[expected.length - 1]?.panelLabelledBy === steps[expected.length - 1]?.selectedId
+      && !!steps[expected.length - 1]?.selectedId;
+    results.push({
+      name: "ui-polish: notebook tabs move and activate with arrow keys",
+      ok,
+      detail: { error: tabError, expected, steps },
+    });
+  }
+
   // ── ui-polish 批次 3b:图卡默认适屏 / 图卡工具钮触屏命中区(可见盒子不变)──────────────
   // 载体是播种阶段种下的第二张图卡「UI test wide flowchart」(三条并行链,最长路径 7 个节点,ELK 无论
   // 怎么排都远宽于卡片)。画布按课程整体加载(切节点不重拉),所以不能跑测到一半改库,只能在播种时种好。
@@ -4290,6 +4349,529 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     detail: courseDelete,
   });
 
+  // ── ui-polish 批次 4:弹层与 Esc(真实按键)─────────────────────────────────────────
+  // App 的全局 Esc 写的是「有进行中的会话才响应」——没有选中会话时(此刻:刚删完课、空选择态)命令面板
+  // 与设置抽屉都关不掉;设置抽屉里的内联弹窗没有焦点陷阱,Esc 要么没反应(无会话)、要么连同抽屉和
+  // 正在流式输出的会话一起关掉(有会话)。期望:Esc 只关最上一层——弹窗 → 抽屉 → (再按才没事可关)。
+  // 每一步之后都兜底把界面收拾干净(改前的形态下 Esc 不工作,不收拾会连累后面的断言)。
+  {
+    const tapKey = async (keyCode: string, modifiers: Electron.InputEvent["modifiers"] = []) => {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+      await new Promise((r) => setTimeout(r, 40));
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+      await new Promise((r) => setTimeout(r, 200));
+    };
+    const stateJs = `
+      (function() {
+        var q = function(s) { return document.querySelector(s); };
+        var name = function(el) { return el ? (el.getAttribute('data-testid') || el.tagName) : null; };
+        var modalEl = q('[data-testid="custom-pack-list"]') || q('[data-testid="companion-create-self"]');
+        var dlg = modalEl ? modalEl.closest('[role="dialog"]') : null;
+        // 诊断读数(不断言):上一次 Escape 走到 window 时有没有被前面的监听处理过;读到即摘掉探针监听
+        var escProbe = window.__uiPolishEscProbe || null;
+        if (escProbe && window.__uiPolishEscListener) {
+          window.removeEventListener('keydown', window.__uiPolishEscListener, true);
+          window.__uiPolishEscListener = null;
+          window.__uiPolishEscProbe = null;
+        }
+        return {
+          noCourse: !!q('[data-testid="chat-no-course"]'),
+          escProbe: escProbe,
+          palette: !!q('[data-testid="command-palette"]'),
+          drawer: !!q('[data-testid="settings-drawer"]'),
+          picker: !!q('[data-testid="custom-pack-list"]'),
+          chooser: !!q('[data-testid="companion-create-self"]'),
+          dialogRole: dlg ? dlg.getAttribute('role') : null,
+          ariaModal: dlg ? dlg.getAttribute('aria-modal') : null,
+          label: dlg ? dlg.getAttribute('aria-label') : null,
+          focusInside: !!dlg && dlg.contains(document.activeElement),
+          focus: name(document.activeElement),
+          focusables: dlg ? dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])').length : null,
+        };
+      })()
+    `;
+    // 打开设置抽屉并点「自制」卡 → 自制包选择弹窗;失败时返回 step 说明停在哪
+    const openPickerJs = (cardTestId: string) => `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var waitFor = async function(s, tries) {
+          for (var i = 0; i < tries; i++) { var el = q(s); if (el) return el; await new Promise(function(r){ setTimeout(r, 150); }); }
+          return null;
+        };
+        try {
+          var gear = q('[data-testid="header-settings"]');
+          if (!gear) return { step: "gear" };
+          gear.click();
+          if (!(await waitFor('[data-testid="settings-drawer"]', 40))) return { step: "drawer" };
+          var card = await waitFor('[data-testid="${cardTestId}"]', 80);
+          if (!card) return { step: "card" };
+          card.focus();
+          card.click();
+          return { step: "clicked" };
+        } catch (e) { return { step: "error", error: String(e) }; }
+      })()
+    `;
+    // 收拾:弹窗点遮罩关、抽屉点关闭钮、面板点遮罩关(不依赖 Esc)
+    const tidyJs = `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        for (var round = 0; round < 3; round++) {
+          var picker = q('[data-testid="custom-pack-list"]');
+          var chooser = q('[data-testid="companion-create-self"]');
+          var inner = picker || chooser;
+          // 遮罩 = 离弹窗内容最近的那个铺满视口的层(改前是挂 role=dialog 的外层,改后是 Overlay 的遮罩)
+          var backdrop = inner ? inner.closest('.fixed.inset-0') : null;
+          if (backdrop) backdrop.click();
+          await sleep(150);
+          if (!q('[data-testid="custom-pack-list"]') && !q('[data-testid="companion-create-self"]')) break;
+        }
+        var close = q('[data-testid="settings-close"]');
+        if (close) close.click();
+        await sleep(200);
+        var pal = q('[data-testid="command-palette"]');
+        if (pal) { var backdrop = pal.querySelector('.absolute.inset-0'); if (backdrop) backdrop.click(); await sleep(200); }
+        return { drawer: !!q('[data-testid="settings-drawer"]'), palette: !!q('[data-testid="command-palette"]'), picker: !!q('[data-testid="custom-pack-list"]'), chooser: !!q('[data-testid="companion-create-self"]') };
+      })()
+    `;
+    type Bag = Record<string, any>;
+    let pre: Bag = {};
+    let paletteOpened: Bag = {};
+    let paletteProbe: Bag = {};
+    let paletteAfterEsc: Bag = {};
+    let pickerOpen: Bag = {};
+    let pickerShiftTab: Bag = {};
+    let pickerTab: Bag = {};
+    let pickerAfterEsc: Bag = {};
+    let chooserOpen: Bag = {};
+    let chooserShiftTab: Bag = {};
+    let chooserTab: Bag = {};
+    let chooserAfterEsc: Bag = {};
+    let afterDrawerEsc: Bag = {};
+    let tidy: Bag = {};
+    let paletteError: string | undefined;
+    let modalError: string | undefined;
+    try {
+      win.focus();
+      win.webContents.focus();
+      pre = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      // A. 命令面板:空选择态(无会话)下 Ctrl+K 打开,真实 Esc 应当关掉它
+      paletteOpened = (await jsTimeout(win.webContents, `
+        (async function() {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+          for (var i = 0; i < 30; i++) {
+            await new Promise(function(r){ setTimeout(r, 150); });
+            if (document.querySelector('[data-testid="command-palette"]')) break;
+          }
+          var pal = document.querySelector('[data-testid="command-palette"]');
+          var dlg = pal ? pal.querySelector('[role="dialog"]') : null;
+          return { palette: !!pal, focusInside: !!dlg && dlg.contains(document.activeElement) };
+        })()
+      `)) ?? {};
+      // 诊断读数(不断言):按 Esc 之前页面上有哪些弹层、面板 3×3 采样点是否都落在本层面板上;
+      // 再挂一个最晚注册的捕获监听——它排在所有 Esc 钩子之后,能看出这一次按键走到 window 时有没有被处理过
+      paletteProbe = (await jsTimeout(win.webContents, `
+        (function() {
+          var root = document.querySelector('[data-testid="command-palette"] [role="dialog"]');
+          var r = root ? root.getBoundingClientRect() : null;
+          var outside = 0, total = 0, hits = [];
+          if (r) {
+            [0.12, 0.5, 0.88].forEach(function(fy) { [0.12, 0.5, 0.88].forEach(function(fx) {
+              total++;
+              var el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+              if (!el || el === root || root.contains(el)) return;
+              outside++;
+              if (hits.length < 3) hits.push(el.tagName + (el.getAttribute('data-testid') ? '#' + el.getAttribute('data-testid') : '') + '.' + (el.getAttribute('class') || '').slice(0, 40));
+            }); });
+          }
+          if (window.__uiPolishEscListener) window.removeEventListener('keydown', window.__uiPolishEscListener, true);
+          window.__uiPolishEscProbe = null;
+          window.__uiPolishEscListener = function(e) { if (e.key === 'Escape' && e.type === 'keydown') window.__uiPolishEscProbe = { cancelBubble: e.cancelBubble, defaultPrevented: e.defaultPrevented }; };
+          window.addEventListener('keydown', window.__uiPolishEscListener, true);
+          return {
+            dialogs: Array.prototype.map.call(document.querySelectorAll('[role="dialog"]'), function(d) { return d.getAttribute('aria-label'); }),
+            pointsOutside: outside, total: total, outsideHits: hits,
+            vw: window.innerWidth, vh: window.innerHeight,
+            rect: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
+          };
+        })()
+      `)) ?? {};
+      await tapKey("Escape");
+      paletteAfterEsc = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      if (paletteAfterEsc.palette) {
+        // 改前的形态:Esc 不工作。收拾后再验一次,确认「面板开着」不是时序问题
+        await jsTimeout(win.webContents, `(function(){ var p = document.querySelector('[data-testid="command-palette"]'); var b = p ? p.querySelector('.absolute.inset-0') : null; if (b) b.click(); return true; })()`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } catch (e) {
+      paletteError = String(e);
+    }
+    // B–D 另起一个 try:命令面板那一条的红绿只由它自己的步骤决定。变异闭环里踩过——后面的步骤抛了错,
+    // 同段三条断言会被一起判红,面板明明关掉了却被标红,归因不清。
+    try {
+      // B. 设置抽屉 → 自制包选择弹窗:焦点进弹窗、Shift+Tab / Tab 在弹窗内回绕、Esc 只关弹窗
+      const opened1 = (await jsTimeout(win.webContents, openPickerJs("companion-card-custom"))) ?? {};
+      if (opened1.step !== "clicked") throw new Error("自制卡没点成: " + JSON.stringify(opened1));
+      for (let i = 0; i < 30; i++) {
+        pickerOpen = (await jsTimeout(win.webContents, stateJs)) ?? {};
+        if (pickerOpen.picker) break;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      await new Promise((r) => setTimeout(r, 250));
+      pickerOpen = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Tab", ["shift"]);
+      pickerShiftTab = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Tab");
+      pickerTab = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Escape");
+      await new Promise((r) => setTimeout(r, 250));
+      pickerAfterEsc = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      // C. 「+」卡 → 新建伴学选择弹窗(两个选项 = 两个可聚焦元素):焦点在首项,Shift+Tab 回绕到末项,Tab 回首项
+      const opened2 = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+          var add = document.querySelector('[data-testid="companion-form-add"]');
+          if (!add) return { step: "add" };
+          add.focus();
+          add.click();
+          for (var i = 0; i < 30; i++) { await sleep(150); if (document.querySelector('[data-testid="companion-create-self"]')) break; }
+          return { step: "clicked" };
+        })()
+      `)) ?? {};
+      if (opened2.step !== "clicked") throw new Error("+ 卡没点成: " + JSON.stringify(opened2));
+      await new Promise((r) => setTimeout(r, 250));
+      chooserOpen = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Tab", ["shift"]);
+      chooserShiftTab = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Tab");
+      chooserTab = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      await tapKey("Escape");
+      await new Promise((r) => setTimeout(r, 250));
+      chooserAfterEsc = (await jsTimeout(win.webContents, stateJs)) ?? {};
+      // D. 弹窗都关了之后再按一次 Esc:关抽屉(无会话时此前关不掉)
+      await tapKey("Escape");
+      await new Promise((r) => setTimeout(r, 250));
+      afterDrawerEsc = (await jsTimeout(win.webContents, stateJs)) ?? {};
+    } catch (e) {
+      modalError = String(e);
+    }
+    tidy = (await jsTimeout(win.webContents, tidyJs).catch((e) => ({ error: String(e) }))) ?? {};
+    results.push({
+      name: "ui-polish: command palette closes on Escape even when no thread is active",
+      ok: paletteError === undefined && pre.palette === false && paletteOpened.palette === true && paletteAfterEsc.noCourse === true
+        && paletteAfterEsc.palette === false,
+      detail: { error: paletteError, pre, opened: paletteOpened, probe: paletteProbe, afterEsc: paletteAfterEsc },
+    });
+    const trapped = (open: Bag, shiftTab: Bag, tab: Bag) =>
+      open.dialogRole === "dialog" && open.ariaModal === "true" && typeof open.label === "string" && open.label.length > 0
+      && open.focusInside === true && shiftTab.focusInside === true && tab.focusInside === true;
+    results.push({
+      name: "ui-polish: settings' inline modals trap focus and close on Escape",
+      ok: modalError === undefined
+        && pickerOpen.picker === true && trapped(pickerOpen, pickerShiftTab, pickerTab)
+        && pickerAfterEsc.picker === false && pickerAfterEsc.drawer === true && pickerAfterEsc.focus === "companion-card-custom"
+        && chooserOpen.chooser === true && chooserOpen.focusables === 2 && trapped(chooserOpen, chooserShiftTab, chooserTab)
+        && chooserShiftTab.focus === "companion-create-shimeji" && chooserTab.focus === "companion-create-self"
+        && chooserAfterEsc.chooser === false && chooserAfterEsc.drawer === true && chooserAfterEsc.focus === "companion-form-add",
+      detail: { error: modalError, picker: { open: pickerOpen, shiftTab: pickerShiftTab, tab: pickerTab, afterEsc: pickerAfterEsc }, chooser: { open: chooserOpen, shiftTab: chooserShiftTab, tab: chooserTab, afterEsc: chooserAfterEsc } },
+    });
+    results.push({
+      name: "ui-polish: settings drawer closes on Escape even when no thread is active",
+      ok: modalError === undefined && afterDrawerEsc.noCourse === true && afterDrawerEsc.drawer === false && afterDrawerEsc.picker === false && afterDrawerEsc.chooser === false,
+      detail: { error: modalError, afterEsc: afterDrawerEsc },
+    });
+    results.push({
+      name: "ui-polish: batch-4 modal checks leave no overlay behind",
+      ok: tidy.drawer === false && tidy.palette === false && tidy.picker === false && tidy.chooser === false,
+      detail: tidy,
+    });
+  }
+
+  // ── ui-polish 批次 4 追加:叠在设置抽屉上的另外三个弹层 + 钩子的让位契约(真实按键)──────────
+  // 抽屉接了 useEscapeKey(捕获阶段 + stopPropagation)之后,凡是叠在抽屉上、没走这个钩子的弹层都收不到
+  // Esc:模型管理(自带一个冒泡阶段的监听)变成「抽屉关了、弹窗留着」,Shimeji 导入弹窗 / 自制伴学向导
+  // (本来就没有 Esc 处理)连抽屉一起没。另有模型管理的焦点陷阱从来没生效(挂载时是没有可聚焦元素的
+  // 加载壳),打开后焦点还停在背后的卡片上。期望:一次 Esc 只关最上面那一层;被没进栈的弹层整个盖住时
+  // 抽屉让位。每一步之间都把界面收拾干净(改前的形态下该关的没关,不收拾会连累后面的断言)。
+  {
+    const tapKey = async (keyCode: string, modifiers: Electron.InputEvent["modifiers"] = []) => {
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+      await new Promise((r) => setTimeout(r, 40));
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+      await new Promise((r) => setTimeout(r, 220));
+    };
+    const snapJs = `
+      (function() {
+        var q = function(s) { return document.querySelector(s); };
+        var name = function(el) { return el ? (el.getAttribute('data-testid') || el.id || el.tagName) : null; };
+        var dlgOf = function(s) { var el = q(s); return el ? (el.closest('[role="dialog"]') || el) : null; };
+        var inside = function(dlg) { return !!dlg && dlg.contains(document.activeElement); };
+        var mm = dlgOf('[data-testid="model-manager-modal"] [role="dialog"]');
+        return {
+          drawer: !!q('[data-testid="settings-drawer"]'),
+          mm: !!mm,
+          shimeji: !!q('[data-testid="shimeji-dialog"]'),
+          wizard: !!q('[data-testid="companion-wizard"]'),
+          probe: !!q('#ui-polish-probe-panel'),
+          focus: name(document.activeElement),
+          focusInMm: inside(mm),
+          focusInShimeji: inside(dlgOf('[data-testid="shimeji-dialog"]')),
+          focusInWizard: inside(dlgOf('[data-testid="companion-wizard"]')),
+          probeEsc: window.__uiPolishProbeEsc || 0,
+        };
+      })()
+    `;
+    // 打开设置抽屉(已开着就不重复点)并等抽屉里的某个元素出现(设置页内容是懒加载的)
+    const openDrawerToJs = (sel: string) => `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        try {
+          if (!q('[data-testid="settings-drawer"]')) {
+            var gear = q('[data-testid="header-settings"]');
+            if (!gear) return { step: 'gear' };
+            gear.click();
+          }
+          for (var i = 0; i < 80; i++) { if (q('${sel}')) return { step: 'ready' }; await sleep(150); }
+          return { step: 'timeout' };
+        } catch (e) { return { step: 'error', error: String(e) }; }
+      })()
+    `;
+    // 聚焦并点一个元素,然后等目标元素出现
+    const clickAndWaitJs = (fromSel: string, toSel: string) => `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        try {
+          var el = q('${fromSel}');
+          if (!el) return { step: 'from' };
+          el.scrollIntoView({ block: 'center' });
+          el.focus();
+          el.click();
+          for (var i = 0; i < 80; i++) { if (q('${toSel}')) { await sleep(250); return { step: 'ready' }; } await sleep(150); }
+          return { step: 'timeout' };
+        } catch (e) { return { step: 'error', error: String(e) }; }
+      })()
+    `;
+    // 从点开卡片起用 MutationObserver 记录加载期间出现过什么:骨架出现过几次、面板是不是空壳过
+    const mmOpenJs = `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        var saw = { skeleton: 0, bareShell: 0 };
+        var obs = new MutationObserver(function() {
+          if (q('[data-testid="model-manager-skeleton"]')) saw.skeleton++;
+          var panel = q('[data-testid="model-manager-modal"] [role="dialog"]');
+          if (panel && panel.children.length === 0) saw.bareShell++;
+        });
+        try {
+          var card = q('[data-testid="model-card-manage"]');
+          if (!card) return { step: 'card', saw: saw };
+          card.scrollIntoView({ block: 'center' });
+          card.focus();
+          obs.observe(document.body, { childList: true, subtree: true });
+          card.click();
+          for (var i = 0; i < 80; i++) { await sleep(150); if (q('[data-testid="model-manager-search"]')) break; }
+          await sleep(250);
+          return { step: q('[data-testid="model-manager-search"]') ? 'ready' : 'timeout', saw: saw };
+        } catch (e) { return { step: 'error', error: String(e), saw: saw }; }
+        finally { obs.disconnect(); }
+      })()
+    `;
+    // 一个「自带 Esc 监听、没走 useEscapeKey」的弹层,整个盖在抽屉上:监听挂在 window 的冒泡阶段
+    // (与模型管理原来的写法同一个挂法),按一次 Esc 看它收没收到、抽屉动没动
+    const probeJs = `
+      (async function() {
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        var ov = document.createElement('div');
+        ov.id = 'ui-polish-probe';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.5);';
+        var panel = document.createElement('div');
+        panel.id = 'ui-polish-probe-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        panel.tabIndex = -1;
+        panel.style.cssText = 'position:absolute;left:40px;top:80px;width:240px;height:120px;background:#334155;';
+        ov.appendChild(panel);
+        document.body.appendChild(ov);
+        window.__uiPolishProbeEsc = 0;
+        window.__uiPolishProbeListener = function(e) { if (e.key === 'Escape') window.__uiPolishProbeEsc++; };
+        window.addEventListener('keydown', window.__uiPolishProbeListener);
+        panel.focus();
+        await sleep(120);
+        return { focusIsProbe: document.activeElement === panel };
+      })()
+    `;
+    const probeRemoveJs = `
+      (function() {
+        var p = document.getElementById('ui-polish-probe');
+        if (p) p.remove();
+        if (window.__uiPolishProbeListener) {
+          window.removeEventListener('keydown', window.__uiPolishProbeListener);
+          window.__uiPolishProbeListener = null;
+        }
+        return true;
+      })()
+    `;
+    // 收拾:模型管理点遮罩、向导 / 选择弹窗点遮罩、导入弹窗点关闭钮、抽屉点关闭钮(不依赖 Esc)
+    const tidyJs = `
+      (async function() {
+        var q = function(s) { return document.querySelector(s); };
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        for (var round = 0; round < 3; round++) {
+          var mmWrap = q('[data-testid="model-manager-modal"]');
+          if (mmWrap) mmWrap.click();
+          var wizard = q('[data-testid="companion-wizard"]');
+          var wb = wizard ? wizard.closest('.fixed.inset-0') : null;
+          if (wb) wb.click();
+          var chooser = q('[data-testid="companion-create-self"]');
+          var cb = chooser ? chooser.closest('.fixed.inset-0') : null;
+          if (cb) cb.click();
+          var x = q('[data-testid="shimeji-dialog-close"]');
+          if (x) x.click();
+          await sleep(200);
+          var close = q('[data-testid="settings-close"]');
+          if (close) close.click();
+          await sleep(250);
+        }
+        return {
+          drawer: !!q('[data-testid="settings-drawer"]'),
+          mm: !!q('[data-testid="model-manager-modal"]'),
+          shimeji: !!q('[data-testid="shimeji-dialog"]'),
+          wizard: !!q('[data-testid="companion-wizard"]'),
+          chooser: !!q('[data-testid="companion-create-self"]'),
+          probe: !!q('#ui-polish-probe'),
+        };
+      })()
+    `;
+    const tidy = async (): Promise<Record<string, any>> =>
+      (await jsTimeout(win.webContents, tidyJs).catch((e) => ({ error: String(e) }))) ?? {};
+    type Bag = Record<string, any>;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    win.focus();
+    win.webContents.focus();
+
+    // E. 模型管理(抽屉的模型卡打开):加载期间出现过骨架、不是空壳;打开后焦点在弹窗里、Tab / Shift+Tab
+    //    不跑出去;Esc 只关模型管理,抽屉不动,焦点回到打开它的那张卡片
+    let mmError: string | undefined;
+    let mmDrawer: Bag = {};
+    let mmOpen: Bag = {};
+    let mmReady: Bag = {};
+    let mmTab: Bag = {};
+    let mmShiftTab: Bag = {};
+    let mmAfterEsc: Bag = {};
+    try {
+      mmDrawer = (await jsTimeout(win.webContents, openDrawerToJs('[data-testid="model-card-manage"]'))) ?? {};
+      if (mmDrawer.step !== "ready") throw new Error("抽屉里没等到模型卡: " + JSON.stringify(mmDrawer));
+      mmOpen = (await jsTimeout(win.webContents, mmOpenJs)) ?? {};
+      if (mmOpen.step !== "ready") throw new Error("模型管理没加载完: " + JSON.stringify(mmOpen));
+      mmReady = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await tapKey("Tab");
+      mmTab = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await tapKey("Tab", ["shift"]);
+      mmShiftTab = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await tapKey("Escape");
+      await pause(250);
+      mmAfterEsc = (await jsTimeout(win.webContents, snapJs)) ?? {};
+    } catch (e) {
+      mmError = String(e);
+    }
+    const mmTidy = await tidy();
+    results.push({
+      name: "ui-polish: model manager shows a skeleton while loading and keeps focus inside",
+      ok: mmError === undefined && mmOpen.saw?.skeleton >= 1 && mmOpen.saw?.bareShell === 0
+        && mmReady.mm === true && mmReady.focusInMm === true && mmTab.focusInMm === true && mmShiftTab.focusInMm === true,
+      detail: { error: mmError, drawer: mmDrawer, open: mmOpen, ready: mmReady, afterTab: mmTab, afterShiftTab: mmShiftTab, tidy: mmTidy },
+    });
+    results.push({
+      name: "ui-polish: Escape in the model manager closes only the model manager",
+      ok: mmError === undefined && mmReady.mm === true && mmAfterEsc.mm === false && mmAfterEsc.drawer === true
+        && mmAfterEsc.focus === "model-card-manage",
+      detail: { error: mmError, afterEsc: mmAfterEsc },
+    });
+
+    // F. Shimeji 导入弹窗(「+」卡 → Shimeji 选项):Esc 只关这个弹窗,抽屉不动
+    let shError: string | undefined;
+    let shOpened: Bag = {};
+    let shAfterEsc: Bag = {};
+    try {
+      const a = (await jsTimeout(win.webContents, openDrawerToJs('[data-testid="companion-form-add"]'))) ?? {};
+      if (a.step !== "ready") throw new Error("抽屉里没等到「+」卡: " + JSON.stringify(a));
+      const b = (await jsTimeout(win.webContents, clickAndWaitJs('[data-testid="companion-form-add"]', '[data-testid="companion-create-shimeji"]'))) ?? {};
+      if (b.step !== "ready") throw new Error("新建伴学选择弹窗没出现: " + JSON.stringify(b));
+      const c = (await jsTimeout(win.webContents, clickAndWaitJs('[data-testid="companion-create-shimeji"]', '[data-testid="shimeji-dialog"]'))) ?? {};
+      if (c.step !== "ready") throw new Error("Shimeji 导入弹窗没出现: " + JSON.stringify(c));
+      shOpened = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await tapKey("Escape");
+      await pause(250);
+      shAfterEsc = (await jsTimeout(win.webContents, snapJs)) ?? {};
+    } catch (e) {
+      shError = String(e);
+    }
+    const shTidy = await tidy();
+    results.push({
+      name: "ui-polish: Escape closes the Shimeji import dialog on its own",
+      ok: shError === undefined && shOpened.shimeji === true && shOpened.focusInShimeji === true
+        && shAfterEsc.shimeji === false && shAfterEsc.drawer === true,
+      detail: { error: shError, opened: shOpened, afterEsc: shAfterEsc, tidy: shTidy },
+    });
+
+    // G. 自制伴学向导(「+」卡 → 自制选项):Esc 只关向导,抽屉不动
+    let wzError: string | undefined;
+    let wzOpened: Bag = {};
+    let wzAfterEsc: Bag = {};
+    try {
+      const a = (await jsTimeout(win.webContents, openDrawerToJs('[data-testid="companion-form-add"]'))) ?? {};
+      if (a.step !== "ready") throw new Error("抽屉里没等到「+」卡: " + JSON.stringify(a));
+      const b = (await jsTimeout(win.webContents, clickAndWaitJs('[data-testid="companion-form-add"]', '[data-testid="companion-create-self"]'))) ?? {};
+      if (b.step !== "ready") throw new Error("新建伴学选择弹窗没出现: " + JSON.stringify(b));
+      const c = (await jsTimeout(win.webContents, clickAndWaitJs('[data-testid="companion-create-self"]', '[data-testid="companion-wizard"]'))) ?? {};
+      if (c.step !== "ready") throw new Error("向导没出现: " + JSON.stringify(c));
+      wzOpened = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await tapKey("Escape");
+      await pause(250);
+      wzAfterEsc = (await jsTimeout(win.webContents, snapJs)) ?? {};
+    } catch (e) {
+      wzError = String(e);
+    }
+    const wzTidy = await tidy();
+    results.push({
+      name: "ui-polish: Escape closes the companion wizard on its own",
+      ok: wzError === undefined && wzOpened.wizard === true && wzOpened.focusInWizard === true
+        && wzAfterEsc.wizard === false && wzAfterEsc.drawer === true,
+      detail: { error: wzError, opened: wzOpened, afterEsc: wzAfterEsc, tidy: wzTidy },
+    });
+
+    // H. 让位契约:一个自带 Esc 监听(没走 useEscapeKey)的弹层整个盖在抽屉上——Esc 归它,抽屉不动;
+    //    它撤掉之后再按 Esc,抽屉照常关
+    let prError: string | undefined;
+    let probeReady: Bag = {};
+    let probeAfterEsc: Bag = {};
+    let drawerAfterProbe: Bag = {};
+    try {
+      const a = (await jsTimeout(win.webContents, openDrawerToJs('[data-testid="companion-form-add"]'))) ?? {};
+      if (a.step !== "ready") throw new Error("抽屉没打开: " + JSON.stringify(a));
+      probeReady = (await jsTimeout(win.webContents, probeJs)) ?? {};
+      await tapKey("Escape");
+      await pause(250);
+      probeAfterEsc = (await jsTimeout(win.webContents, snapJs)) ?? {};
+      await jsTimeout(win.webContents, probeRemoveJs);
+      await pause(150);
+      await tapKey("Escape");
+      await pause(250);
+      drawerAfterProbe = (await jsTimeout(win.webContents, snapJs)) ?? {};
+    } catch (e) {
+      prError = String(e);
+    }
+    const prTidy = await tidy();
+    results.push({
+      name: "ui-polish: an overlay with its own Escape handler on top of the drawer gets the key first",
+      ok: prError === undefined && probeReady.focusIsProbe === true && probeAfterEsc.probeEsc === 1 && probeAfterEsc.drawer === true
+        && drawerAfterProbe.drawer === false && prTidy.probe === false && prTidy.drawer === false,
+      detail: { error: prError, ready: probeReady, afterEsc: probeAfterEsc, afterProbeRemoved: drawerAfterProbe, tidy: prTidy },
+    });
+  }
+
   // dsh-import (设置页插件数据迁移): 真 IPC 通道端到端 —— importFromText(全平台通用路)
   // 导入小 fixture → 断言结果摘要 + 课程真落库(listCourses 可见)+ 重导幂等(refresh)。
   // 设置页 UI 三路入口由 verify-dsh-import 源级守卫覆盖,这里测主进程行为链。
@@ -5442,6 +6024,72 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     createdAt: new Date().toISOString(),
   }).onConflictDoNothing().run();
   void seedProfileProposal;
+
+  // ui-polish 批次 4:个人资料窗口打开时,「我声明的 / AI 建议的」两区加载中是骨架屏,不再是一个裸「…」。
+  // 画像与提议各要一次 IPC 往返才到——此前首帧两区各渲染一个「…」,读屏会把省略号念出来,看着像坏了。
+  // 从点开头像起用 MutationObserver 记录两区里出现过的占位形态:裸省略号 / 骨架(aria-hidden + 呼吸动画);
+  // 最后「我声明的」区必须出现表单控件。量完关窗,下面的既有画像断言照常再开一次。
+  {
+    const skel = await jsTimeout(win.webContents, `
+      (async function() {
+        var waitFor = async function(sel, tries) {
+          for (var i = 0; i < tries; i++) { var el = document.querySelector(sel); if (el) return el; await new Promise(function(r){ setTimeout(r, 150); }); }
+          return null;
+        };
+        var saw = { ellipsis: 0, skeleton: 0 };
+        var isBareEllipsis = function(el) { return el.children.length === 0 && (el.textContent || '').trim() === String.fromCharCode(8230); };
+        // 骨架 = 自己带呼吸动画,且本身或外层容器是 aria-hidden(多行骨架把 aria-hidden 挂在外层)
+        var isSkeleton = function(el) { return /animate-pulse/.test(el.getAttribute('class') || '') && !!el.closest('[aria-hidden="true"]'); };
+        var inSection = function(el) { return !!(el.closest && el.closest('[data-testid="profile-section-declared"], [data-testid="profile-section-suggestions"]')); };
+        var obs = new MutationObserver(function(ms) {
+          for (var i = 0; i < ms.length; i++) {
+            for (var j = 0; j < ms[i].addedNodes.length; j++) {
+              var n = ms[i].addedNodes[j];
+              if (!n || n.nodeType !== 1) continue;
+              var els = [n].concat(Array.prototype.slice.call(n.querySelectorAll('*')));
+              for (var k = 0; k < els.length; k++) {
+                var e = els[k];
+                if (!inSection(e)) continue;
+                if (isBareEllipsis(e)) saw.ellipsis++;
+                else if (isSkeleton(e)) saw.skeleton++;
+              }
+            }
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+        try {
+          var btn = document.querySelector('[data-testid="header-profile"]');
+          if (!btn) return { step: "header-btn", saw: saw };
+          btn.click();
+          var modal = await waitFor('[data-testid="profile-modal"]', 40);
+          if (!modal) return { step: "modal", saw: saw };
+          var declared = null, formEl = null;
+          for (var i = 0; i < 60; i++) {
+            declared = modal.querySelector('[data-testid="profile-section-declared"]');
+            formEl = declared ? declared.querySelector('input, select, textarea, button') : null;
+            if (formEl) break;
+            await new Promise(function(r){ setTimeout(r, 100); });
+          }
+          await new Promise(function(r){ setTimeout(r, 300); });
+          var sections = modal.querySelectorAll('[data-testid="profile-section-declared"] *, [data-testid="profile-section-suggestions"] *');
+          var bareNow = Array.prototype.some.call(sections, isBareEllipsis);
+          var close = modal.querySelector('[data-testid="profile-close"]');
+          if (close) close.click();
+          for (var w = 0; w < 30 && document.querySelector('[data-testid="profile-modal"]'); w++) {
+            await new Promise(function(r){ setTimeout(r, 100); });
+          }
+          return { step: "done", saw: saw, formInDeclared: !!formEl, bareEllipsisNow: bareNow, closed: !document.querySelector('[data-testid="profile-modal"]') };
+        } catch (e) { return { step: "error", error: String(e), saw: saw }; }
+        finally { obs.disconnect(); }
+      })()
+    `).catch((e: unknown) => ({ step: "timeout", error: String(e) }));
+    results.push({
+      name: "ui-polish: profile modal's declared section shows a form, never a bare ellipsis",
+      ok: skel?.step === "done" && skel.formInDeclared === true && skel.bareEllipsisNow === false
+        && skel.saw?.ellipsis === 0 && skel.saw?.skeleton > 0,
+      detail: skel,
+    });
+  }
 
   const profileUi = await jsTimeout(win.webContents, `
     (async function() {

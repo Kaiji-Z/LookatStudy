@@ -11,6 +11,7 @@ import { useState, useEffect, useRef } from "react";
 import { Search, Lightbulb, FileText, Map as MapIcon, BarChart3, GraduationCap, Target, type LucideIcon } from "lucide-react";
 import { useLang } from "../lib/i18n.js";
 import { useFocusTrap } from "../lib/useFocusTrap.js";
+import { useEscapeKey } from "../lib/useEscapeKey.js";
 
 type GroupKey = "command.group.node" | "command.group.mode" | "command.group.nav";
 
@@ -54,6 +55,9 @@ export function CommandPalette({
 
   // Phase 3 a11y: focus-trap + restore on close
   useFocusTrap(panelRef, true);
+  // 面板自己接 Esc(输入框旁一直画着「ESC」键提示,此前却只有在某个会话进行中时才关得掉——
+  // App 的全局 Esc 是那么写的;没有会话时面板关不掉)
+  useEscapeKey(onClose, true, panelRef);
 
   const filtered = COMMANDS.filter((c) =>
     t(c.labelKey).toLowerCase().includes(query.toLowerCase()),

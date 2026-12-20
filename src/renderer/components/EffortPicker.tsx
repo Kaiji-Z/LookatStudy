@@ -168,7 +168,7 @@ export function EffortPicker() {
           aria-label={t("effort.label")}
           data-testid="composer-effort-menu"
           style={{ transform: menuShift ? `translateX(${menuShift}px)` : undefined }}
-          className={`absolute bottom-full ${menuAlign === "right" ? "right-0" : "left-0"} mb-1.5 z-50 w-60 max-w-[calc(100vw-1.5rem)] bg-surface-0 rounded-xl shadow-elevated border border-[var(--border)] py-1.5`}
+          className={`absolute bottom-full ${menuAlign === "right" ? "right-0" : "left-0"} mb-1.5 z-[var(--z-overlay)] w-60 max-w-[calc(100vw-1.5rem)] bg-surface-0 rounded-xl shadow-elevated border border-[var(--border)] py-1.5`}
         >
           {LEVELS.map((l) => {
             const active = l.value === effort;

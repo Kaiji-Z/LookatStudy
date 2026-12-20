@@ -712,7 +712,7 @@ const test = (name, fn) => {
     const tag = enclosingOpenTag(src, idx);
     assert.ok(!/\btop-14\b/.test(tag) && !/\bleft-1\/2\b/.test(tag), "Toast.tsx: 容器还带着 top-14 / left-1/2(视口顶部居中)");
     assert.ok(/style=\{\{\s*left:\s*anchor\.left,\s*top:\s*anchor\.top,\s*transform:\s*"translateX\(-50%\)"\s*\}\}/.test(tag), "Toast.tsx: 容器必须用锚点的 left/top(style),水平平移半幅居中");
-    assert.ok(/z-\[100\]/.test(tag), "Toast.tsx: 容器必须仍在抽屉(z-50)与确认卡之上(z-[100])");
+    assert.ok(/z-\[var\(--z-floating\)\]/.test(tag), "Toast.tsx: 容器必须走 floating 档(z-[var(--z-floating)]):抽屉(overlay)之上、确认卡(modal)之下——旧版 z-100 盖确认卡是倒挂,批次 5 修");
     // 锚点输入从真实 DOM 量:中栏 + 顶部三行(标题栏 / 会话标签行 / 右栏笔记标签栏)一个都不能少
     for (const sel of ['[data-testid="chat-panel"]', '".app-header"', '[data-testid="thread-switcher"]', '[data-testid="notebook-tabs"]']) {
       assert.ok(src.includes(sel), `Toast.tsx: 锚点量测漏了 ${sel}`);
@@ -1400,6 +1400,159 @@ const test = (name, fn) => {
     ]) {
       assert.ok(ui.includes(name), `ui-test.ts: 缺断言「${name}」`);
     }
+  });
+}
+
+/* ────────── T29 批次 5:浏览器表面 / 启动字号 / z 层级令牌 / 死代码 / toast 让开左栏顶栏 ────────── */
+{
+  const css = read(join(RENDERER, "index.css"));
+  // 「规则在场」类断言一律扫去注释后的源码:被注释掉却留在文件里的规则不算在场
+  // (2026-12-20 变异闭环补:裸 includes / 原文匹配会被「注释掉」和「改名后仍含子串」两种退回骗过)。
+  const cssCode = stripComments(css);
+  test("T29 滚动条 / 选区 / 光标走令牌:标准滚动条属性只给不认 ::-webkit-scrollbar 的内核(Chromium 上保住 8px 自定义样式),两套一个令牌真源;::selection 与 caret-color 用品牌令牌", () => {
+    // 标准滚动条属性必须只存在于「不认 ::-webkit-scrollbar 的内核」分支里(2026-12-20 实测后改的设计):
+    // Chromium 121+ 只要 scrollbar-width / scrollbar-color 之一非 auto(scrollbar-color 还会继承到每个滚动容器),
+    // 就整段忽略该元素的 ::-webkit-scrollbar 自定义样式。第一版把两条写在 html {} 上——令牌断言全绿、门禁全绿,
+    // 但真渲染出来一量:内层滚动条从 8px 圆角变回 15px 系统默认,悬停变色也丢了。
+    const guard = cssCode.match(/@supports\s+not\s+selector\(::-webkit-scrollbar\)\s*\{([\s\S]*?)\n\}/);
+    assert.ok(guard, "index.css 缺「不认 ::-webkit-scrollbar 的内核」分支(@supports not selector(::-webkit-scrollbar){…}):标准滚动条属性必须包在里面");
+    assert.ok(/scrollbar-width:\s*thin/.test(guard[1]), "标准分支缺 scrollbar-width: thin(非 webkit 内核的 serve 前端没有细滚动条)");
+    assert.ok(/scrollbar-color:\s*var\(--scrollbar-thumb\)\s+transparent/.test(guard[1]), "标准分支缺 scrollbar-color: var(--scrollbar-thumb) transparent");
+    assert.ok(/\*,\s*::before,\s*::after\s*\{[^}]*scrollbar-width:\s*thin/.test(guard[1]), "标准分支必须把 scrollbar-width: thin 下到每个滚动容器(该属性不继承,只写 html 管不到内层)");
+    // 分支之外不得再有非 auto 的标准滚动条属性(写在外面 = Chromium 上旧样式整段失效)
+    const stray = [...cssCode.replace(guard[0], "").matchAll(/scrollbar-(?:width|color):\s*([^;}]+)/g)].filter((m) => m[1].trim() !== "auto");
+    assert.deepEqual(stray.map((m) => m[0]), [], "标准滚动条属性出现在「不认旧写法的内核」分支之外——Chromium 会因此忽略 ::-webkit-scrollbar 样式(内层滚动条 8px → 15px)");
+    // Chromium 实际走的那条路(旧写法)也吃同一个令牌:暗色 --border / 浅色 18% 黑,两套一个真源
+    assert.ok(/::-webkit-scrollbar-thumb\s*\{\s*background:\s*var\(--scrollbar-thumb\)/.test(cssCode), "::-webkit-scrollbar-thumb 的底色应走 --scrollbar-thumb 令牌(与标准分支同一个真源)");
+    // 旧写法的常态 thumb 规则只留一条:浅色不再单写字面量(18% 黑只活在令牌里),两个主题一个真源
+    const plainThumbs = [...cssCode.matchAll(/::-webkit-scrollbar-thumb\s*\{[^}]*\}/g)];
+    assert.equal(plainThumbs.length, 1, `::-webkit-scrollbar-thumb 的常态规则应只有一条(浅色由 --scrollbar-thumb 令牌切换),实际 ${plainThumbs.length} 条`);
+    assert.ok(/--scrollbar-thumb:\s*var\(--border\)/.test(cssCode), "index.css 缺 --scrollbar-thumb(暗色 = --border)");
+    assert.ok(/html\.light\s*\{[^}]*--scrollbar-thumb:\s*rgb\(0 0 0 \/ 0\.18\)/.test(cssCode), "html.light 缺 --scrollbar-thumb 覆盖(浅色 = 18% 黑)");
+    const sel = cssCode.match(/::selection\s*\{[^}]*\}/);
+    assert.ok(sel, "index.css 缺 ::selection 规则");
+    assert.ok(/background-color:\s*rgb\(var\(--brand-rgb\)\s*\/\s*0\.3\)/.test(sel[0]), "::selection 底色应为品牌色 30%(现在选中的文字没有主题化底色)");
+    assert.ok(/caret-color:\s*var\(--brand\)/.test(cssCode), "index.css 缺 caret-color: var(--brand)(输入光标是浏览器默认色,不跟随主题)");
+    // 真渲染守卫:Chromium 上滚动容器占宽必须是 8(ui-test 在真实窗口里放标定块量;源级看不出「谁在生效」)
+    assert.ok(read(join(ROOT, "src/main/dev-harness/ui-test.ts")).includes("ui-polish: Chromium keeps the 8px custom scrollbars"),
+      "ui-test.ts 缺「Chromium 保住 8px 自定义滚动条」的真渲染断言");
+  });
+  test("T29 启动不再跳字号:fouc.js 与 useFontSize 同源恢复字号(读同一 storage 键、同一张 16/17/18 表)", () => {
+    const fouc = code(join(RENDERER, "public/fouc.js"));
+    assert.ok(fouc.includes("lookatstudy-font-size"), "fouc.js 没读字号存储键(useFontSize 是异步 effect,首帧永远是默认 16px,设置过大/小时整屏跳一下)");
+    assert.ok(/style\.fontSize\s*=\s*[\w.]+\("px"\)|style\.fontSize\s*=\s*\w+/.test(fouc), "fouc.js 没把恢复的字号写到 documentElement.style.fontSize");
+    for (const px of ["16px", "17px", "18px"]) assert.ok(fouc.includes(px), `fouc.js 缺 ${px}(必须与 useFontSize 的 SIZE_PX 同一张表)`);
+  });
+  test("T29 z 层级令牌化:七个层级令牌升序定义,renderer 组件里不再有数字 z 类;toast 在抽屉之上、确认卡/弹窗之下;下一课边界卡高过抽屉、低于所有 overlay(命令面板与输入框弹层盖得住它)", () => {
+    const TIERS = ["rail", "drawer", "raised", "overlay", "floating", "modal", "fullscreen"];
+    const zTok = [...cssCode.matchAll(/--z-(rail|drawer|raised|overlay|floating|modal|fullscreen):\s*(\d+)/g)];
+    const vals = Object.fromEntries(zTok.map((m) => [m[1], Number(m[2])]));
+    for (const k of TIERS) {
+      assert.ok(vals[k] !== undefined, `:root 缺 --z-${k} 令牌`);
+    }
+    assert.ok(TIERS.every((k, i) => i === 0 || vals[TIERS[i - 1]] < vals[k]),
+      `z 令牌必须升序 ${TIERS.join("<")},实际 ${JSON.stringify(vals)}`);
+    // 倒挂修复 1:toast(浮动层)在抽屉之上、确认卡/模型管理(modal)之下——此前 z-100 盖住确认卡
+    assert.ok(vals.floating > vals.drawer && vals.floating > vals.overlay && vals.floating < vals.modal, "--z-floating 必须在抽屉与 overlay 之上、modal 之下(toast 在抽屉上、确认卡下)");
+    // 倒挂修复 2:下一课边界卡此前 z-40,被抽屉的全视口根层(50)压住——看得到、点不到(改前命中测试:按钮中心最上面是 settings-drawer)。
+    // 它要「高过抽屉、低过命令面板与输入框弹层」,所以抽屉单独一档(此前与命令面板 / 弹层同在 50),卡片落在抽屉与 overlay 之间。
+    // 第一版直接把卡片升到 floating(55):读数量出两个新问题——命令面板开着时卡片仍在面板之上、按钮照样可点;
+    // T1 宽度下卡片盖住模型弹层的供应商行(2 行盖 1 行)。
+    assert.ok(vals.drawer < vals.raised && vals.raised < vals.overlay, "--z-raised(边界卡)必须夹在 --z-drawer 与 --z-overlay 之间:高过抽屉,低过命令面板与输入框弹层");
+    assert.ok(vals.rail < vals.drawer && vals.drawer < vals.overlay, "--z-drawer(设置 / 复习抽屉)必须夹在 --z-rail 与 --z-overlay 之间(相对顺序与原 z-50 完全一致)");
+    const app = read(join(ROOT, "src/renderer/App.tsx"));
+    const card = app.match(/data-testid="next-lesson-card"[^>]*className="([^"]*)"/);
+    assert.ok(card && card[1].includes("z-[var(--z-raised)]"), "next-lesson-card 应走 --z-raised(高过抽屉、低过 overlay;升到 floating 会盖住命令面板与模型弹层)");
+    // 真渲染守卫:三种共存各量一次命中(ui-test 在真实窗口里出卡后逐个量;源级看不出「谁真的盖住谁」)
+    assert.ok(read(join(ROOT, "src/main/dev-harness/ui-test.ts")).includes("ui-polish: next-lesson card sits above drawers but below overlays"),
+      "ui-test.ts 缺「边界卡高过抽屉、低过 overlay」的真渲染断言");
+    // 数字 z 类清零(桌面组件的层级档;面板内小堆叠 z-10/20/30 不在此列)。
+    // 扫描走去注释后的源码:注释里描述旧层级的历史字样不算数。
+    const offenders = [];
+    for (const f of files) {
+      if (!/\.tsx$/.test(f)) continue;
+      const src = code(f);
+      for (const m of src.matchAll(/\bz-(?:\[\d+\]|(?:40|50|60|70|100))\b/g)) offenders.push(`${rel(f)}: ${m[0]}`);
+    }
+    assert.deepEqual(offenders, [], "renderer 组件仍有数字 z 层级类,应改用 z-[var(--z-*)] 令牌");
+    // 关键调用点逐个钉在真实的 class 属性上(语义不变,只换写法;ui-test 的 60>50 断言读的是计算值,不受影响)。
+    // 2026-12-20 加固:旧写法是裸 src.includes——把 className 改坏、只留注释里的令牌字样也能过。
+    const classHas = (file, re, why, exact = 1) => {
+      const src = read(join(RENDERER, file));
+      const n = [...src.matchAll(re)].length;
+      assert.equal(n, exact, `${why} 的 class 属性必须${exact === 1 ? "" : `恰好 ${exact} 处`}用对 z 令牌(${re.source.slice(0, 60)}),实际 ${n} 处`);
+    };
+    classHas("components/Toast.tsx", /className="fixed z-\[var\(--z-floating\)\] flex flex-col items-center gap-2 pointer-events-none"/g, "Toast 容器");
+    classHas("components/ConfirmCard.tsx", /confirm-card fixed z-\[var\(--z-modal\)\] w-\[220px\]/g, "ConfirmCard");
+    classHas("components/ModelManagerModal.tsx", /className="fixed inset-0 z-\[var\(--z-modal\)\] flex items-center justify-center bg-black\/50 p-4"/g, "模型管理弹窗", 3);
+    classHas("components/AttachmentView.tsx", /className="fixed inset-0 z-\[var\(--z-fullscreen\)\] bg-black\/80/g, "附件灯箱");
+    classHas("App.tsx", /className="fixed inset-0 z-\[var\(--z-drawer\)\] flex justify-end" data-testid="settings-drawer"/g, "设置抽屉");
+    classHas("App.tsx", /className="fixed inset-0 z-\[var\(--z-drawer\)\] flex justify-end" data-testid="review-drawer"/g, "复习抽屉");
+  });
+  test("T29 死代码清零:审计点名的死令牌 / 死阴影类 / 死动效曲线 / DIN Round 退场;.lesson-bubble-available 合并回一块(呼吸动画保留)", () => {
+    for (const dead of ["--warning-glow", "--warning-ring", "--review-glow", "--exam-locked-rgb", "--ease-spring"]) {
+      assert.ok(!css.includes(dead), `index.css 仍有死令牌 ${dead}(全仓零 var 引用)`);
+    }
+    for (const dead of ["shadow-accent-soft", "shadow-brand-soft"]) {
+      assert.ok(!css.includes(dead), `index.css 仍有零引用阴影类 .${dead}(2026-12-19 复核:全仓 0 处使用)`);
+    }
+    const tw = read(join(ROOT, "tailwind.config.ts"));
+    assert.ok(!tw.includes("DIN Round"), "tailwind.config 仍有 DIN Round(没有 @font-face,从未渲染过;PRODUCT.md 写的是 system-ui)");
+    // 2026-12-20 复核:border-warning-tint-border 是 tailwind 未注册色名的无效工具类(一直静默无操作),
+    // 改任意值类真正吃到 --warning-tint-border 令牌(该令牌因此从死名单除名)。
+    const appSrc = read(join(ROOT, "src/renderer/App.tsx"));
+    assert.ok(!appSrc.includes("border-warning-tint-border") && appSrc.includes("border-[var(--warning-tint-border)]"),
+      "App.tsx 错误横幅仍用无效工具类 border-warning-tint-border(应改 border-[var(--warning-tint-border)] 激活令牌)");
+    assert.ok(/\bspring:\s*["'`]cubic-bezier/.test(stripComments(tw)), "tailwind.config 的 spring 动效曲线必须保留(btn-3d/btn-3d-round 经 @apply ease-spring 消费;退场的是 index.css 的 --ease-spring 变量,见上方死名单)——2026-12-20 复核纠正初判「曲线零引用」");
+    const blocks = [...css.matchAll(/\.lesson-bubble-available\s*\{[^}]*\}/g)];
+    assert.equal(blocks.length, 1, ".lesson-bubble-available 应合并为一块(定义曾拆在两处)");
+    // 名字后面必须是边界(?![\w-]):裸 includes / 无边界的正则会被「bubble-active-pulse-renamed」这类
+    // 改名骗过(2026-12-20 变异闭环 S14 抓到:改了名,断言没红)
+    const NAMED = "(?![\\w-])";
+    assert.ok(new RegExp(`animation:\\s*bubble-active-pulse${NAMED}`).test(blocks[0][0]), "合并时必须保留 bubble-active-pulse 呼吸动画");
+    assert.ok(new RegExp(`@keyframes bubble-active-pulse\\s*\\{`).test(css), "bubble-active-pulse 关键帧必须保留");
+    // keyframes 全数有引用(2026-12-19 复核推翻了当初审计「5 个死 keyframes」的说法——它们经 CSS animation
+    // 简写与内联样式被引用):一条都不许删,这里钉住审计点过名的那几条
+    for (const kf of ["reveal-enter", "next-cue-pulse", "bubble-active-pulse", "cm-node-enter", "path-draw", "crown-sparkle"]) {
+      assert.ok(new RegExp(`@keyframes ${kf}\\s*\\{`).test(css), `@keyframes ${kf} 不应删除(复核确认在用)`);
+    }
+  });
+  test("T29 toast 让开左栏顶栏:锚点顶部行加入地图顶栏(T3 地图视图下胶囊此前压住「课程地图/导入课程」分段切换器)", () => {
+    const toast = code(join(RENDERER, "components/Toast.tsx"));
+    assert.ok(toast.includes("map-rail-topbar"), "Toast.tsx 的顶部行清单缺地图顶栏(map-rail-topbar)");
+    const anchor = code(join(RENDERER, "lib/toast-anchor.ts"));
+    assert.ok(anchor.includes("rows"), "toast-anchor.ts 的行清单契约还在");
+    const ui = read(join(ROOT, "src/main/dev-harness/ui-test.ts"));
+    assert.ok(ui.includes("ui-polish: toast clears the map rail top bar in T3 map view"), "ui-test.ts: 缺 T3 地图视图 toast 断言");
+  });
+  test("T29 模型管理筛空提示的暗色对比:提示文字用 ink-muted 并以 WCAG 实算暗色 ≥4.5(评审员指出 ink-faint 在暗色下偏弱)", () => {
+    const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
+    const hint = mm.match(/<div className="([^"]*)" data-testid="model-manager-empty"/);
+    assert.ok(hint, "找不到模型管理筛空提示");
+    assert.ok(!hint[1].includes("text-ink-faint"), "筛空提示不得用 ink-faint(暗色下对比不足)");
+    assert.ok(hint[1].includes("text-ink-muted"), "筛空提示应用 ink-muted");
+    // 暗色(:root)ink-muted 对 surface-0 的 WCAG 对比实算
+    const lum = (rgb) => {
+      const [r, g, b] = rgb.split(" ").map((v) => {
+        const c = Number(v) / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const parse = (name) => {
+      const m = css.match(new RegExp(`--${name}:\\s*#([0-9A-Fa-f]{6})`)) || css.match(new RegExp(`--${name}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)`));
+      if (!m) return null;
+      if (m[2] === undefined || /#/.test(m[0])) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(" ");
+      // oklch:暗色在 @supports 块里另有定义,取 html.light 之前的最后一个(= 生效于暗色锚定主题的值);
+      // 这里沿用 T11 的换算口径(越界钳制)
+      return null;
+    };
+    // --ink-muted / --surface-0 在 :root 是 hex(T11 的注释:没有 oklch 源的令牌退回 hex)
+    const muted = parse("ink-muted"), surface = parse("surface-0");
+    assert.ok(muted && surface, "解析不到暗色 ink-muted / surface-0");
+    const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const cr = ratio(muted, surface);
+    assert.ok(cr >= 4.5, `暗色 ink-muted 对 surface-0 的对比应 ≥4.5,实际 ${cr.toFixed(2)}`);
   });
 }
 

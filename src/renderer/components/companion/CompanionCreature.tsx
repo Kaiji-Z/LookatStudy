@@ -1009,7 +1009,7 @@ export function CompanionCreature({ courseId }: { courseId: string | null }) {
   return (
     <div
       ref={wrapRef}
-      className={`cp-creature fixed left-0 top-0 z-40 will-change-transform ${snap.state.mode === "veil" ? "cp-veil" : ""} ${occluding ? "cp-occluding" : ""} ${snap.state.grabbed ? "cp-grabbed" : ""}`}
+      className={`cp-creature fixed left-0 top-0 z-[var(--z-rail)] will-change-transform ${snap.state.mode === "veil" ? "cp-veil" : ""} ${occluding ? "cp-occluding" : ""} ${snap.state.grabbed ? "cp-grabbed" : ""}`}
       data-testid="companion-creature"
       data-zone={snap.state.zone === "roam" ? dispZone : snap.state.zone}
       data-mode={snap.state.mode}

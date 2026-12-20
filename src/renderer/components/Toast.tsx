@@ -76,7 +76,7 @@ function measureAnchorInput(): ToastAnchorInput {
   return {
     viewport: { width: window.innerWidth, height: window.innerHeight },
     chat: rect('[data-testid="chat-panel"]'),
-    rows: [".app-header", '[data-testid="thread-switcher"]', '[data-testid="notebook-tabs"]']
+    rows: [".app-header", '[data-testid="thread-switcher"]', '[data-testid="notebook-tabs"]', '[data-testid="map-rail-topbar"]']
       .map(rect)
       .filter((r): r is AnchorRect => r !== null),
   };
@@ -131,10 +131,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Toast 容器:居中于中栏、落在顶部各行之下(锚点见 lib/toast-anchor)。此前钉在视口顶部居中,
           任何三栏宽度下都压住右栏标签栏与会话标签行。pointer-events-none 让容器不挡交互,子项 auto;
-          z-[100] 在抽屉(z-50)与确认卡之上。
+          z-[var(--z-floating)] 在抽屉(overlay)之上、确认卡(modal)之下——旧版 z-100 盖住确认卡是倒挂。
           aria-live=polite:新 toast 到达时屏幕阅读器播报(不打断当前任务)。 */}
       <div
-        className="fixed z-[100] flex flex-col items-center gap-2 pointer-events-none"
+        className="fixed z-[var(--z-floating)] flex flex-col items-center gap-2 pointer-events-none"
         style={{ left: anchor.left, top: anchor.top, transform: "translateX(-50%)" }}
         role="region"
         aria-live="polite"

@@ -1486,7 +1486,7 @@ export default function App() {
       {/* 章节考试:离开警告模态(考试进行中切换节点/课程时弹出;确认 = 终止考试并导航) */}
       {examLeave.open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-black/50"
           data-testid="exam-leave-modal"
         >
           <div
@@ -1540,7 +1540,7 @@ export default function App() {
       {nextCueCard && (
         <div
           data-testid="next-lesson-card"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 surface-card px-4 py-3 flex items-center gap-3 shadow-elevated max-w-[92vw] toast-enter"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[var(--z-raised)] surface-card px-4 py-3 flex items-center gap-3 shadow-elevated max-w-[92vw] toast-enter"
           role="status"
         >
           <Crown className="w-5 h-5 text-gold shrink-0" aria-hidden="true" />
@@ -1572,7 +1572,7 @@ export default function App() {
 
       {/* 全局悬浮提示(Portal 到 body,脱离所有 stacking context,永远最上层) */}
       <GlobalTooltip />
-      {/* Phase 0:庆祝渲染层(粒子爆发/高光时刻,reduced-motion 自动降级)。根级 fixed,z-[60]。 */}
+      {/* Phase 0:庆祝渲染层(粒子爆发/高光时刻,reduced-motion 自动降级)。根级 fixed,z-[var(--z-modal)]。 */}
       <CelebrationLayer />
       {/* v3 伴学单生物:全应用唯一一只,跨栏连续行动(左=原生物理世界/中=宠物/右=助教)。 */}
       <CompanionCreature courseId={selectedCourseId} />
@@ -1816,7 +1816,7 @@ function SettingsDrawer({ onClose, focusSection, onOpenModelManager, fontSize, o
     return () => timers.forEach(clearTimeout);
   }, [focusSection]);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" data-testid="settings-drawer">
+    <div className="fixed inset-0 z-[var(--z-drawer)] flex justify-end" data-testid="settings-drawer">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         ref={panelRef}
@@ -1933,7 +1933,7 @@ function ReviewDrawer({
   const hasOverdue = quadrants.overdue.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" data-testid="review-drawer">
+    <div className="fixed inset-0 z-[var(--z-drawer)] flex justify-end" data-testid="review-drawer">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         ref={panelRef}
@@ -2123,7 +2123,7 @@ function ErrorBanner({ message, onClose }: { message: string; onClose: () => voi
     <div
       role="alert"
       data-testid="error-banner"
-      className="px-4 py-2 border-b border-warning-tint-border text-warning text-body flex items-center justify-between"
+      className="px-4 py-2 border-b border-[var(--warning-tint-border)] text-warning text-body flex items-center justify-between"
       style={{ backgroundColor: "var(--warning-tint)" }}
     >
       <span>⚠️ {message}</span>

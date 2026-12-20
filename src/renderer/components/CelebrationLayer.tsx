@@ -8,7 +8,7 @@
  *   - 默认:canvas 粒子爆发(物理:重力 + 衰减 + 旋转),空闲时停 rAF(绿色)。
  *   - prefers-reduced-motion:降级为居中静态图标淡入(仅 opacity,无位移/缩放/粒子)。
  *
- * 挂载:App 根 <CelebrationLayer/>(一个,全局)。z-[60] 高于 drawer(z-50)。
+ * 挂载:App 根 <CelebrationLayer/>(一个,全局)。z-[var(--z-modal)] 高于抽屉(z-[var(--z-overlay)])。
  */
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -179,7 +179,7 @@ export function CelebrationLayer() {
             return (
               <motion.div
                 key={reducedFlash.id}
-                className="fixed inset-0 pointer-events-none z-[60] flex items-center justify-center"
+                className="fixed inset-0 pointer-events-none z-[var(--z-modal)] flex items-center justify-center"
                 aria-hidden="true"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 0.45 }}
@@ -194,5 +194,5 @@ export function CelebrationLayer() {
     );
   }
 
-  return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-[60]" aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-[var(--z-modal)]" aria-hidden="true" />;
 }

@@ -158,7 +158,7 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
     [],
   );
 
-  /* 删除自定义 provider 的内联确认(z-60 portal,弹窗内可用) */
+  /* 删除自定义 provider 的内联确认(z-[var(--z-modal)] portal,弹窗内可用) */
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; label: string; rect: DOMRect } | null>(null);
   const handleDeleteCustom = async (id: string) => {
     setConfirmDelete(null);
@@ -174,14 +174,14 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
     }
   };
 
-  // z-[60]:须盖住设置抽屉(z-50)——弹窗从抽屉卡片唤起,同为 z-50 时 DOM 序在后的
-  // 抽屉会反过来盖住弹窗(2026-09-19 手机端实测);ConfirmCard(z-60 portal 到 body
+  // z-[var(--z-modal)]:须盖住设置抽屉(z-[var(--z-overlay)])——弹窗从抽屉卡片唤起,同为 overlay 档时 DOM 序在后的
+  // 抽屉会反过来盖住弹窗(2026-09-19 手机端实测);ConfirmCard(z-[var(--z-modal)] portal 到 body
   // 末尾)同层级靠 DOM 序仍在其上
   if (!loaded) {
     // 加载骨架:形状照着成品摆(标题 + 分段 / 左列表 / 右详情)。此前是一个 60vh 高的空白壳,
     // 懒加载 chunk 与五路 IPC 期间用户看到的是「弹窗开了但里面什么都没有」。
     return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
+      <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
         <div
           ref={panelRef}
           role="dialog"
@@ -218,7 +218,7 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
       void load();
     };
     return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
+      <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/50 p-4" data-testid="model-manager-modal">
         <div
           ref={panelRef}
           role="dialog"
@@ -246,7 +246,7 @@ export default function ModelManagerModal({ tab = "main", onClose }: ModelManage
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={onClose} data-testid="model-manager-modal">
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/50 p-4" onClick={onClose} data-testid="model-manager-modal">
       <div
         ref={panelRef}
         role="dialog"
@@ -429,7 +429,7 @@ function MainTabPane({
           })}
           {/* 筛空提示:搜索词对不上任何 provider(或真的一家都没有)时此前什么都不渲染,像列表坏了 */}
           {filteredPresets.length === 0 && filteredCustoms.length === 0 && (
-            <div className="w-full px-2 py-6 text-center text-label text-ink-faint shrink-0" data-testid="model-manager-empty">
+            <div className="w-full px-2 py-6 text-center text-label text-ink-muted shrink-0" data-testid="model-manager-empty">
               {t("model.manager.empty")}
             </div>
           )}

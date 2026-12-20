@@ -78,7 +78,7 @@ export function CommandPalette({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4" data-testid="command-palette">
+    <div className="fixed inset-0 z-[var(--z-overlay)] flex items-start justify-center pt-[15vh] px-4" data-testid="command-palette">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         ref={panelRef}

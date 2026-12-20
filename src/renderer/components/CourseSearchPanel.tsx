@@ -96,7 +96,7 @@ export function CourseSearchPanel(props: CourseSearchPanelProps) {
   return (
     <div
       data-testid="course-search-panel"
-      className="rail-glass absolute inset-0 z-50 flex flex-col"
+      className="rail-glass absolute inset-0 z-[var(--z-overlay)] flex flex-col"
       style={{
         background: "rgb(var(--surface-rail-rgb) / 0.96)",
         backdropFilter: "blur(20px)",

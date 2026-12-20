@@ -146,7 +146,7 @@ export function CompanionBotWizard({ onClose, onSaved }: { onClose: () => void; 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-black/70 p-4"
       data-noswipe=""
       role="dialog"
       aria-modal="true"

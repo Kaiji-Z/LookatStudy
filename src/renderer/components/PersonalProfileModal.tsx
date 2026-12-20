@@ -148,7 +148,7 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
   const history = (proposals ?? []).filter((x) => x.status !== "pending");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose} data-testid="profile-modal">
+    <div className="fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-black/50 p-4" onClick={onClose} data-testid="profile-modal">
       <div
         ref={panelRef}
         role="dialog"

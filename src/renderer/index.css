@@ -18,6 +18,20 @@
  * 深色优先(v0.5 dark-only);浅色 token 预留,恢复时填 html:not(.dark) 块。
  * ============================================================ */
 :root {
+  /* —— z 层级刻度(批次 5 令牌化):rail 40 / overlay 50 / floating 55 / modal 60 / fullscreen 70 沿用历史档位;
+     新增两档——drawer 45(设置 / 复习抽屉,原 z-50;与前后图层的相对顺序不变)与 raised 48(下一课边界卡)。
+     倒挂两处已修:toast 由 100 降 floating(不再盖确认卡);边界卡由 40 升 raised——高过抽屉(此前被抽屉的
+     全视口根层压住,看得到点不到),又低于命令面板与输入框弹层(第一版升到 floating,实测面板开着时按钮
+     照样可点、还盖住了模型弹层的供应商行)。 */
+  --z-rail: 40;
+  --z-drawer: 45;
+  --z-raised: 48;
+  --z-overlay: 50;
+  --z-floating: 55;
+  --z-modal: 60;
+  --z-fullscreen: 70;
+  /* 标准滚动条 thumb(scrollbar-color 消费;Chromium 121+ 起标准属性压过 ::-webkit-scrollbar) */
+  --scrollbar-thumb: var(--border);
   /* —— brand 绿(进度/正确/主操作)—— */
   --brand: #58CC01;  /* oklch(0.748 0.229 137.6) */
   --brand-rgb: 88 204 1;                   /* 同色 sRGB 通道,供 Tailwind /opacity */
@@ -55,8 +69,8 @@
   --warning-dark-rgb: 208 28 41;
   --warning-light: #FF7E77;  /* oklch(0.74 0.18 25) */
   --warning-light-rgb: 255 117 111;
-  --warning-glow: #FF4B4B4C;  /* oklch(0.671 0.217 25.2 / 0.3) */
-  --warning-ring: #FF4B4B26;  /* oklch(0.671 0.217 25.2 / 0.15) */
+  /* oklch(0.671 0.217 25.2 / 0.3) */
+  /* oklch(0.671 0.217 25.2 / 0.15) */
   --warning-tint: #FF4B4B1A;  /* oklch(0.671 0.217 25.2 / 0.1) */
   --warning-tint-border: #FF4B4B40;  /* oklch(0.671 0.217 25.2 / 0.25) */
 
@@ -65,7 +79,7 @@
      review=橙(连击/复习提醒,非错误)。避免 streak 连击被误读为错误。 */
   --review: #FA6E1D;  /* oklch(0.7 0.19 45) */
   --review-rgb: 250 110 29;
-  --review-glow: #FA6E1D26;  /* oklch(0.7 0.19 45 / 0.15) */
+  /* oklch(0.7 0.19 45 / 0.15) */
   --review-tint: #FA6E1D1A;  /* oklch(0.7 0.19 45 / 0.1) */
 
   /* —— exam 紫(章节考试节点,第6语义色)—— */
@@ -76,7 +90,6 @@
   --exam-light: #C084FC;  /* oklch(0.722 0.177 305.5) */
   --exam-light-rgb: 192 132 252;
   --exam-locked: #524569;  /* oklch(0.42 0.06 300) */
-  --exam-locked-rgb: 82 69 105;
   /* 锁定考试球径向渐变的中间调(暗色):中心 exam-locked L0.42 → 本色 L0.32 → 边 surface-1 L0.18,
      与课时锁定球「中心亮、向外变暗」的石头质感同构。此前只在 html.light 定义——暗色(锚定主题)
      下 .exam-bubble-locked 整条 background 因悬空变量失效(verify-ui-polish T3 守)。 */
@@ -124,8 +137,6 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   /* ease-out-back:轻回弹(卡片入场、解锁动画),克制不弹过头 */
   --ease-out-back: cubic-bezier(0.34, 1.2, 0.64, 1);
-  /* ease-spring:按钮按下回弹(btn-3d active 回弹),标志性 3D 回弹手感 */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* ease-out-quart:通用状态过渡(hover/focus),比默认 ease 更利落 */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 
@@ -154,12 +165,9 @@
     --warning: oklch(0.671 0.217 25.2);
     --warning-dark: oklch(0.55 0.21 25);
     --warning-light: oklch(0.74 0.18 25);
-    --warning-glow: oklch(0.671 0.217 25.2 / 0.3);
-    --warning-ring: oklch(0.671 0.217 25.2 / 0.15);
     --warning-tint: oklch(0.671 0.217 25.2 / 0.1);
     --warning-tint-border: oklch(0.671 0.217 25.2 / 0.25);
     --review: oklch(0.7 0.19 45);
-    --review-glow: oklch(0.7 0.19 45 / 0.15);
     --review-tint: oklch(0.7 0.19 45 / 0.1);
     --exam: oklch(0.627 0.233 303.9);
     --exam-dark: oklch(0.496 0.237 301.9);
@@ -201,6 +209,7 @@
  * 背景 #F8F8F8= #fafafa 非纯白(避免刺眼);reading area surface-2 纯白最大化对比。
  * ============================================================ */
 html.light {
+  --scrollbar-thumb: rgb(0 0 0 / 0.18);  /* 浅底上用深灰 thumb */
   /* —— neutral surface ramp(浅色:reading area 最亮,左栏略沉)—— */
   --surface-rail: #F1F2F4;  /* oklch(0.96 0.003 270) */
   --surface-rail-rgb: 241 242 244;
@@ -272,8 +281,8 @@ html.light {
   --warning-dark-rgb: 158 0 0;
   --warning-light: #C8393A;  /* oklch(0.56 0.18 25) */
   --warning-light-rgb: 200 57 58;
-  --warning-glow: #BB071E38;  /* oklch(0.50 0.20 25.2 / 0.22) */
-  --warning-ring: #BB071E2E;  /* oklch(0.50 0.20 25.2 / 0.18) */
+  /* oklch(0.50 0.20 25.2 / 0.22) */
+  /* oklch(0.50 0.20 25.2 / 0.18) */
   --warning-tint: #BB071E14;  /* oklch(0.50 0.20 25.2 / 0.08) */
   --warning-tint-border: #BB071E38;  /* oklch(0.50 0.20 25.2 / 0.22) */
 
@@ -282,7 +291,7 @@ html.light {
      会得到两个不同的 hex(verify-theme 按降彩度映射、verify-ui-polish T11 按引擎实渲的原始换算值),域内两套一致 —— */
   --review: #A14206;  /* oklch(0.50 0.14 45) */
   --review-rgb: 161 66 6;
-  --review-glow: #A142061F;  /* oklch(0.50 0.14 45 / 0.12) */
+  /* oklch(0.50 0.14 45 / 0.12) */
   --review-tint: #A1420614;  /* oklch(0.50 0.14 45 / 0.08) */
 
   /* —— exam 紫(降 L:0.627→0.50,白底 6.66:1 过 AA)—— */
@@ -294,7 +303,6 @@ html.light {
   --exam-light-rgb: 144 95 192;
   --exam-locked: #756D86;
   --exam-locked-mix: #A7A2B2;  /* oklch(0.55 0.04 300) */
-  --exam-locked-rgb: 117 109 134;
   --exam-glow: #7D37BD40;  /* oklch(0.50 0.20 303.9 / 0.25) */
   --exam-ring: #7D37BD2E;  /* oklch(0.50 0.20 303.9 / 0.18) */
 }
@@ -331,12 +339,9 @@ html.light {
     --warning: oklch(0.50 0.20 25.2);
     --warning-dark: oklch(0.42 0.20 25);
     --warning-light: oklch(0.56 0.18 25);
-    --warning-glow: oklch(0.50 0.20 25.2 / 0.22);
-    --warning-ring: oklch(0.50 0.20 25.2 / 0.18);
     --warning-tint: oklch(0.50 0.20 25.2 / 0.08);
     --warning-tint-border: oklch(0.50 0.20 25.2 / 0.22);
     --review: oklch(0.50 0.14 45);
-    --review-glow: oklch(0.50 0.14 45 / 0.12);
     --review-tint: oklch(0.50 0.14 45 / 0.08);
     --exam: oklch(0.50 0.20 303.9);
     --exam-dark: oklch(0.42 0.20 301.9);
@@ -462,14 +467,13 @@ html.light .map-rail-scope .rail-glass {
   --warning: #FF4B4B;  --warning-rgb: 255 75 75;
   --warning-dark: #D01C29;  --warning-dark-rgb: 208 28 41;
   --warning-light: #FF7E77;  --warning-light-rgb: 255 117 111;
-  --warning-glow: #FF4B4B4C;  --warning-ring: #FF4B4B26;
   --warning-tint: #FF4B4B1A;  --warning-tint-border: #FF4B4B40;
   --review: #FA6E1D;  --review-rgb: 250 110 29;
-  --review-glow: #FA6E1D26;  --review-tint: #FA6E1D1A;
+  --review-tint: #FA6E1D1A;
   --exam: #A855F7;  --exam-rgb: 168 85 247;
   --exam-dark: #7E22CE;  --exam-dark-rgb: 126 34 206;
   --exam-light: #C084FC;  --exam-light-rgb: 192 132 252;
-  --exam-locked: #524569;  --exam-locked-rgb: 82 69 105;
+  --exam-locked: #524569;
   --exam-locked-mix: #372C4B;
   --exam-glow: #A855F759;  --exam-ring: #A855F726;
 }
@@ -493,12 +497,9 @@ html.light .map-rail-scope .rail-glass {
     --warning: oklch(0.671 0.217 25.2);
     --warning-dark: oklch(0.55 0.21 25);
     --warning-light: oklch(0.74 0.18 25);
-    --warning-glow: oklch(0.671 0.217 25.2 / 0.3);
-    --warning-ring: oklch(0.671 0.217 25.2 / 0.15);
     --warning-tint: oklch(0.671 0.217 25.2 / 0.1);
     --warning-tint-border: oklch(0.671 0.217 25.2 / 0.25);
     --review: oklch(0.7 0.19 45);
-    --review-glow: oklch(0.7 0.19 45 / 0.15);
     --review-tint: oklch(0.7 0.19 45 / 0.1);
     --exam: oklch(0.627 0.233 303.9);
     --exam-dark: oklch(0.496 0.237 301.9);
@@ -603,13 +604,6 @@ html.light .exam-bubble-locked {
   .shadow-pop {
     /* 弹出菜单/tooltip:中等抬起 */
     box-shadow: 0 4px 12px -2px rgb(var(--shadow-rgb) / 0.14), 0 1px 3px -1px rgb(var(--shadow-rgb) / 0.08);
-  }
-  /* 带语义色辉光的软阴影:用于带头像/图标的强调元素(如 AI 头像) */
-  .shadow-accent-soft {
-    box-shadow: 0 2px 6px -1px rgb(var(--accent-rgb) / 0.25);
-  }
-  .shadow-brand-soft {
-    box-shadow: 0 2px 6px -1px rgb(var(--brand-rgb) / 0.25);
   }
 }
 
@@ -955,6 +949,7 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
     0 0 0 4px var(--brand-ring),
     0 0 16px var(--brand-glow),
     0 4px 10px rgb(var(--shadow-rgb) / 0.25);
+  animation: bubble-active-pulse 2.4s ease-in-out infinite;
 }
 .lesson-bubble-available:hover {
   transform: translateY(-3px) scale(1.03);
@@ -1068,10 +1063,6 @@ body.pane-dragging { cursor: col-resize; user-select: none; }
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.04); }
 }
-.lesson-bubble-available {
-  animation: bubble-active-pulse 2.4s ease-in-out infinite;
-}
-
 /* ============================================================
  * v0.6 节点球季节滤镜(整球色温调,不动状态色本身)
  * 状态色(绿/蓝/金/灰/紫)是游戏语言,filter 整球作用但保持相对差异。
@@ -1300,6 +1291,25 @@ html.light .md-shiki pre.shiki span {
   to { stroke-dashoffset: 0; }
 }
 
+/* 浏览器表面主题化(批次 5):选区底色 + 输入光标走令牌;滚动条两套写法吃同一个令牌。 */
+html {
+  caret-color: var(--brand);
+}
+::selection {
+  background-color: rgb(var(--brand-rgb) / 0.3);
+}
+
+/* 标准滚动条属性:只给不认 ::-webkit-scrollbar 的内核(Firefox / 旧 WebView)。Chromium 121+ 里只要
+   scrollbar-width / scrollbar-color 之一不是 auto(scrollbar-color 还会继承到每个滚动容器),该元素的
+   ::-webkit-scrollbar 自定义样式就被整段忽略——第一版把两条写在 html {} 上,源级断言与门禁全绿,真渲染
+   一量内层滚动条从 8px 圆角变成 15px 系统默认、悬停变色也没了(2026-12-20 批次 5 读数)。所以包在
+   @supports not selector(::-webkit-scrollbar) 里:认旧写法的内核上这两条不生效,下方 8px 样式原样保留。
+   scrollbar-width 不继承,要下到每个滚动容器;scrollbar-color 继承,写在根上即可。 */
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-color: var(--scrollbar-thumb) transparent; }
+  *, ::before, ::after { scrollbar-width: thin; }
+}
+
 /* Custom scrollbar — rounded style */
 ::-webkit-scrollbar {
   width: 8px;
@@ -1309,7 +1319,7 @@ html.light .md-shiki pre.shiki span {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -1318,10 +1328,7 @@ html.light .md-shiki pre.shiki span {
   background: var(--surface-3);
   background-clip: padding-box;
 }
-/* 浅色模式 scrollbar(浅底上用深灰 thumb) */
-html.light ::-webkit-scrollbar-thumb {
-  background: rgb(0 0 0 / 0.18);
-}
+/* 浅色模式 scrollbar 的悬停色(浅底上更深一档);常态色由 --scrollbar-thumb 令牌随主题切换 */
 html.light ::-webkit-scrollbar-thumb:hover {
   background: rgb(0 0 0 / 0.28);
 }

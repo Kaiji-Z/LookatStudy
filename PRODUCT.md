@@ -132,6 +132,11 @@ Banned: `text-[10px]`, `text-[11px]`, `text-xs` (all eliminated). When adding te
 - **Loading states are skeletons.** While a lazy chunk or a data request is in flight, the shape of what is coming is shown; a blank panel or a bare "…" never stands in for loading. A failed load says so and offers a retry — it must not look like "there is nothing to show".
 - **Tab bars answer the keyboard.** Arrow keys move between tabs and select them; Home / End jump to the ends. Only the selected tab sits in the Tab order.
 
+### Browser surface and layering (2026-12-20)
+- **Selection, caret and scrollbars follow the theme.** Selected text sits on a 30% brand tint and the text caret is brand green (the darker shade in the light theme). Scrollbars are 8px rounded bars in the border colour (light theme: 18% black); engines without `::-webkit-scrollbar` use the standard `scrollbar-width: thin` / `scrollbar-color` with the same colours.
+- **The first frame is already the right size.** The chosen reading size is restored together with the theme before the app paints — no jump to the default size at launch.
+- **Seven stacking tiers, named.** Rail < drawers < the next-lesson card < command palette and composer popovers < toasts < dialogs (confirm card, model manager, profile) < fullscreen viewers. The next-lesson card can be clicked while the settings drawer is open; the command palette and composer popovers cover it; nothing but a fullscreen viewer sits above a dialog.
+
 ## What this is not
 - Not a chat app. The AI tutor serves learning, not general conversation. Off-curriculum questions get a gentle "this isn't in the current material" redirect.
 - Not a gamification casino. No virtual currency, no leaderboards that punish, no loss-aversion mechanics. Game-like feedback exists to motivate learning, full stop.

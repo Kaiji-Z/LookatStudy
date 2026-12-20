@@ -98,7 +98,7 @@ export function ConfirmCard({
   return createPortal(
     <div
       ref={cardRef}
-      className={`confirm-card fixed z-[60] w-[220px] bg-surface-0 rounded-xl shadow-elevated border p-3 ${danger ? "border-warning/50" : "border-[var(--border)]"}`}
+      className={`confirm-card fixed z-[var(--z-modal)] w-[220px] bg-surface-0 rounded-xl shadow-elevated border p-3 ${danger ? "border-warning/50" : "border-[var(--border)]"}`}
       style={{ left, top }}
       role="alertdialog"
       aria-modal="false"

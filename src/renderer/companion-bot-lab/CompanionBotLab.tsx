@@ -41,12 +41,12 @@ export function CompanionBotLab(): React.ReactElement {
     location.hash = "";
   };
 
-  if (!art) return <div data-companion-bot-lab="" className="fixed inset-0 z-[70] bg-black/45" />;
+  if (!art) return <div data-companion-bot-lab="" className="fixed inset-0 z-[var(--z-fullscreen)] bg-black/45" />;
 
   return (
     <div
       data-companion-bot-lab=""
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45"
+      className="fixed inset-0 z-[var(--z-fullscreen)] flex items-center justify-center bg-black/45"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}

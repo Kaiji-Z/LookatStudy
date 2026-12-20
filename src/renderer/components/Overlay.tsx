@@ -35,7 +35,7 @@ export function Overlay({ onClose, label, children }: {
   useEscapeKey(onClose, true, panelRef);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-black/70 p-4"
       data-noswipe=""
       onClick={onClose}
     >

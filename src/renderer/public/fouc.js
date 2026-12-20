@@ -12,6 +12,11 @@
           : "light"
         : mode;
     document.documentElement.classList.add(resolved);
+    // 字号防跳:useFontSize 是挂载后 effect,首帧永远是浏览器默认 16px——这里按同一张表
+    // (small 16 / medium 17 / large 18,缺省 medium)提前恢复,消除设置过大/小时的整页跳动。
+    var fz = null;
+    try { fz = localStorage.getItem("lookatstudy-font-size"); } catch (e2) { fz = null; }
+    document.documentElement.style.fontSize = fz === "small" ? "16px" : fz === "large" ? "18px" : "17px";
   } catch (e) {
     document.documentElement.classList.add("dark"); // 兜底:无法读 localStorage 时用深色
   }

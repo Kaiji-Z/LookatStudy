@@ -3096,11 +3096,23 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         const urlSection = !!document.querySelector('[data-testid="import-url-section"]');
         const urlInput = !!document.querySelector('[data-testid="repo-url-input"]');
         const importBtn = !!document.querySelector('[data-testid="import-url-btn"]');
+        const mdBtns = Array.from(document.querySelectorAll('button')).filter(b => b.textContent.includes('MD')).map(b => ({ text: b.textContent.trim().slice(0, 40), visible: b.offsetWidth > 0, inRail: !!b.closest('.rail-glass') }));
         document.querySelectorAll('button').forEach(b => { if (b.textContent.includes('MD')) b.click(); });
-        await new Promise(r => setTimeout(r, 200));
-        const mdSection = !!document.querySelector('[data-testid="import-md-section"]');
+        // 固定 200ms 曾假红(前面用例的布局/渲染工作挤占了 flush):轮询到 3s
+        let mdSection = false;
+        for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 100)); if (document.querySelector('[data-testid="import-md-section"]')) { mdSection = true; break; } }
+        // 黑匣子:仍没有 MD 区块时,单点重试(重新查询)+ 记录按钮状态与点击后的落点
+        let mdRetry = null;
+        if (!mdSection) {
+          const again = Array.from(document.querySelectorAll('[data-testid="import-source-tabs"] button')).find(b => b.textContent.includes('MD'));
+          if (again) {
+            again.click();
+            for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 100)); if (document.querySelector('[data-testid="import-md-section"]')) { mdSection = true; break; } }
+            mdRetry = { disabled: again.disabled, cls: (again.getAttribute('class') || '').slice(0, 100), switched: mdSection, strip: Array.from(document.querySelectorAll('[data-testid="import-source-tabs"] button')).map(b => b.textContent.trim().slice(0, 12)) };
+          } else mdRetry = { again: 'no-md-btn-in-strip' };
+        }
         const courseList = document.querySelectorAll('[data-testid="course-list"] > *').length;
-        return { ok: urlSection && urlInput && importBtn && mdSection, urlSection, urlInput, mdSection, courseList };
+        return { ok: urlSection && urlInput && importBtn && mdSection, urlSection, urlInput, mdSection, courseList, mdBtns, vw: window.innerWidth, mdRetry };
       } catch (e) {
         return { ok: false, error: String(e) };
       }
@@ -3142,7 +3154,8 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
         await new Promise(r => setTimeout(r, 200));
         // 派发 Ctrl+K
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
-        await new Promise(r => setTimeout(r, 400));
+        // 命令面板是懒加载 chunk,首次打开在负载高的机器上固定等 400ms 不够(2026-12-20 实测假红一次):轮询等到 3s
+        for (var w = 0; w < 60; w++) { if (document.querySelector('[data-testid="command-palette"]')) break; await new Promise(r => setTimeout(r, 50)); }
         const palette = document.querySelector('[data-testid="command-palette"]');
         const input = document.querySelector('[data-testid="command-input"]');
         const cmds = document.querySelectorAll('[data-testid^="command-"]').length;
@@ -6152,6 +6165,351 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     detail: { recapRun, recapState },
   });
 
+
+  // ── ui-polish 批次 5:Chromium 保住 8px 自定义滚动条(真实渲染量测)────────────────────────
+  // 标准滚动条属性(scrollbar-width / scrollbar-color)只要不是 auto,Chromium 121+ 就整段忽略该元素的
+  // ::-webkit-scrollbar 自定义样式;scrollbar-color 还会继承到每个滚动容器。批次 5 第一版把两条写在 html {} 上:
+  // 源级令牌断言全绿、门禁全绿,真渲染出来一量,内层滚动条从 8px 圆角变成 15px 系统默认、悬停变色也没了。
+  // 这里在真实窗口里放一个合成标定块(吃页面样式的滚动容器),直接量占宽——Chromium 上必须是 8,且两个标准
+  // 属性在它身上都是 auto(= 页面里的标准属性确实只在不认旧写法的内核分支里)。
+  {
+    let sb: Record<string, any> = {};
+    try {
+      sb = (await jsTimeout(win.webContents, `
+        (function() {
+          var d = document.createElement('div');
+          d.setAttribute('data-calib', '1');
+          d.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:120px;overflow-y:scroll;';
+          var inner = document.createElement('div');
+          inner.style.height = '600px';
+          d.appendChild(inner);
+          document.body.appendChild(d);
+          var cs = getComputedStyle(d);
+          var out = { barPx: d.offsetWidth - d.clientWidth, scrollbarWidth: cs.scrollbarWidth, scrollbarColor: cs.scrollbarColor };
+          d.remove();
+          return out;
+        })()
+      `)) ?? {};
+    } catch (e) {
+      sb = { error: String(e) };
+    }
+    results.push({
+      name: "ui-polish: Chromium keeps the 8px custom scrollbars (standard scrollbar props stay out of its way)",
+      ok: sb.error === undefined && sb.barPx === 8 && sb.scrollbarWidth === "auto" && sb.scrollbarColor === "auto",
+      detail: sb,
+    });
+  }
+
+  // ── ui-polish 批次 5:下一课边界卡——高过抽屉、低过 overlay(真实命中测试)──────────────────
+  // 改前:卡片 z-40 被设置抽屉的全视口根层(50)压住,看得到、点不到。第一版直接升到 floating(55),读数量出
+  // 两个新问题:命令面板开着时卡片仍在面板之上、按钮照样可点;宽屏下卡片盖住模型弹层的供应商行。
+  // 正确关系:抽屉 < 卡片 < 命令面板 / 输入框弹层(--z-drawer < --z-raised < --z-overlay)。三种共存各量一次。
+  {
+    let c5: Record<string, any> = {};
+    const prevW6 = win.getBounds().width;
+    const prevH6 = win.getBounds().height;
+    try {
+      win.focus();
+      win.webContents.focus();
+      if (!(await resizeViewport(win, 1600, 960))) throw new Error("resize 1600 failed");
+      // 前置:在课程里(地图球在场);不在就写 last_session → reload → 引导屏一键恢复
+      const inCourse = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+          var boot = document.querySelector('[data-testid="boot-action-resume"]');
+          if (boot) { boot.click(); await sleep(1200); }
+          for (var i = 0; i < 12; i++) { if (document.querySelector('button[data-testid^="map-node-"]')) return { step: 'in' }; await sleep(150); }
+          var courses = await window.api.listCourses();
+          if (!courses.length) return { step: 'no-course' };
+          var courseId = courses[0].id;
+          for (var c = 0; c < courses.length; c++) { if (courses[c].id === 'seed-lookatstudy-guide') courseId = courses[c].id; }
+          var tree = await window.api.getCourseTree(courseId);
+          var lesson = null;
+          for (var n = 0; n < tree.length; n++) { if (tree[n].type === 'lesson') { lesson = tree[n]; break; } }
+          await window.api.setSetting('last_session', JSON.stringify({ courseId: courseId, nodeId: lesson ? lesson.id : null }));
+          location.reload();
+          return { step: 'reloading' };
+        })()
+      `, 30_000)) ?? {};
+      if (inCourse.step === "reloading") {
+        await new Promise((r) => setTimeout(r, 4500));
+        await jsTimeout(win.webContents, `
+          (async function() {
+            var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+            var boot = document.querySelector('[data-testid="boot-action-resume"]');
+            if (boot) { boot.click(); await sleep(1200); }
+            for (var i = 0; i < 20; i++) { if (document.querySelector('button[data-testid^="map-node-"]')) return true; await sleep(150); }
+            return false;
+          })()
+        `, 15_000);
+      }
+      // 出卡:给第一门没毕业的课连答对到首次毕业(quiz:recordAnswer 的 !wasMastered 过渡发 lesson:mastered)
+      const trig6: Record<string, any> = (await jsTimeout(win.webContents, `
+        (async function() {
+          var courses = await window.api.listCourses();
+          if (!courses.length) return { error: 'no course' };
+          var courseId = courses[0].id;
+          for (var c = 0; c < courses.length; c++) { if (courses[c].id === 'seed-lookatstudy-guide') courseId = courses[c].id; }
+          var tree = await window.api.getCourseTree(courseId);
+          var lessons = [];
+          for (var n = 0; n < tree.length; n++) { if (tree[n].type === 'lesson') lessons.push(tree[n]); }
+          var target = null;
+          for (var i = 0; i < lessons.length; i++) { var p = await window.api.getProgress(lessons[i].id); if (!p || p.status !== 'mastered') { target = lessons[i]; break; } }
+          if (!target) { target = lessons[0]; await window.api.updateProgress(target.id, { status: 'in_progress' }); }
+          for (var k = 0; k < 15; k++) { var r = await window.api.recordQuizAnswer(target.id, true); if (r && r.mastered) return { step: 'mastered', nodeId: target.id, answers: k + 1 }; }
+          return { error: 'not mastered after 15 answers' };
+        })()
+      `, 30_000)) ?? {};
+      c5.trig = trig6;
+      const measured6: Record<string, any> = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+          var q = function(s) { return document.querySelector(s); };
+          var out = {};
+          var cardSel = '[data-testid="next-lesson-card"]', goSel = '[data-testid="next-lesson-go"]';
+          var tid = function(el) { var t = el && el.closest ? el.closest('[data-testid]') : null; return t ? t.getAttribute('data-testid') : (el ? el.tagName : null); };
+          var hitGo = function() {
+            var el = q(goSel);
+            if (!el) return null;
+            var r = el.getBoundingClientRect();
+            var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { clickable: !!top && (top === el || el.contains(top)), coveredBy: tid(top) };
+          };
+          var zOf = function(sel) { var el = q(sel); return el ? getComputedStyle(el).zIndex : null; };
+          try {
+            await sleep(2800);  // 等庆祝粒子散去
+            out.alone = { card: !!q(cardSel), go: hitGo(), cardZ: zOf(cardSel) };
+            // ① 设置抽屉开着:卡片上的按钮要点得到
+            q('[data-testid="header-settings"]').click();
+            for (var i = 0; i < 25; i++) { await sleep(100); if (q('[data-testid="settings-drawer"]')) break; }
+            await sleep(400);
+            out.drawer = { open: !!q('[data-testid="settings-drawer"]'), go: hitGo(), drawerZ: zOf('[data-testid="settings-drawer"]') };
+            var sc = q('[data-testid="settings-close"]'); if (sc) sc.click();
+            for (var j = 0; j < 25; j++) { await sleep(100); if (!q('[data-testid="settings-drawer"]')) break; }
+            // ② 命令面板开着:面板要盖住卡片(按钮点不到)
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+            for (var k = 0; k < 40; k++) { await sleep(100); if (q('[data-testid="command-palette"]')) break; }
+            await sleep(300);
+            out.palette = { open: !!q('[data-testid="command-palette"]'), go: hitGo(), paletteZ: zOf('[data-testid="command-palette"]') };
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            for (var m = 0; m < 40; m++) { await sleep(100); if (!q('[data-testid="command-palette"]')) break; }
+            // ③ 模型弹层(向上展开):每一行的中心点,最上面画着的不能是边界卡
+            var trig = q('[data-testid="composer-model-trigger"]');
+            if (!trig) { out.modelMenu = { error: 'no composer-model-trigger' }; }
+            else {
+              trig.click();
+              for (var w = 0; w < 30; w++) { await sleep(100); if (q('[data-testid="composer-model-menu"]')) break; }
+              await sleep(300);
+              var menu = q('[data-testid="composer-model-menu"]');
+              var rows = menu ? Array.prototype.slice.call(menu.querySelectorAll('button, [role=option], [role=menuitem]')) : [];
+              var cr = q(cardSel) ? q(cardSel).getBoundingClientRect() : null;
+              var coveredByCard = 0, coveredByOther = 0, overlapsCard = false;
+              for (var r2 = 0; r2 < rows.length; r2++) {
+                var b = rows[r2].getBoundingClientRect();
+                var top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                if (top && top.closest && top.closest(cardSel)) coveredByCard++;
+                else if (!(top && (top === rows[r2] || rows[r2].contains(top)))) coveredByOther++;
+                if (cr && b.left < cr.right && cr.left < b.right && b.top < cr.bottom && cr.top < b.bottom) overlapsCard = true;
+              }
+              out.modelMenu = { open: !!menu, rows: rows.length, coveredByCard: coveredByCard, coveredByOther: coveredByOther, overlapsCard: overlapsCard, vw: window.innerWidth };
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              await sleep(300);
+              if (q('[data-testid="composer-model-menu"]')) trig.click();
+              await sleep(200);
+            }
+            var cls = q('[data-testid="next-lesson-close"]'); if (cls) cls.click();
+            await sleep(300);
+            out.cardClosed = !q(cardSel);
+            return out;
+          } catch (e) { return Object.assign(out, { error: String(e) }); }
+        })()
+      `, 45_000)) ?? {};
+      c5 = { ...measured6, trig: trig6 };
+    } catch (e) {
+      c5 = { error: String(e), ...c5 };
+    }
+    const backOk6 = await resizeViewport(win, prevW6, prevH6);
+    if (!backOk6) c5 = { error: String(c5.error ?? "") + " | viewport restore failed", ...c5 };
+    await new Promise((r) => setTimeout(r, 700));
+    results.push({
+      name: "ui-polish: next-lesson card sits above drawers but below overlays (palette / composer popovers cover it)",
+      ok: c5.error === undefined && c5.alone?.card === true && c5.alone?.go?.clickable === true
+        && c5.drawer?.open === true && c5.drawer?.go?.clickable === true
+        && c5.palette?.open === true && c5.palette?.go?.clickable === false
+        && c5.modelMenu?.open === true && c5.modelMenu?.rows > 0 && c5.modelMenu?.coveredByCard === 0
+        && c5.cardClosed === true,
+      detail: c5,
+    });
+  }
+
+  // ── ui-polish 批次 5:toast 让开左栏顶栏(T3 地图视图,真实几何)────────────────────────
+  // T3 切到地图视图后,顶部只剩地图顶栏(「课程地图 / 导入课程」分段切换器)。此前 toast 的「顶部各行」
+  // 清单没有它:胶囊钉在标题栏之下,正好压住分段切换器(切不到地图 / 导入)。
+  // 触发方式(2026-12-20 定谳):「新对话」toast 由 ThreadSwitcher 新建按钮的 handler(App.onCreate)弹,
+  // 直接 window.api.threadCreate 不弹任何 toast——旧测法在中段量到的其实是邻接测试的环境 toast。
+  // 时序纪律(同日 GUI 变异轮 A 定谳):缩窗 / 切视图后 React 要下一拍才重排,「元素在场」一律轮询等,
+  // 不能一次查询定生死;缩窗放在 toast 弹出之前做,它的耗时不占 toast 的 4s 存活窗口。
+  {
+    let t5: Record<string, any> = {};
+    const prevW5 = win.getBounds().width;
+    // 在页面里轮询等某个 testid 在场(带尺寸),等到返回 true
+    const waitPresent = (testid: string, tries: number) => jsTimeout(win.webContents, `
+      (async function() {
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        for (var i = 0; i < ${tries}; i++) {
+          var el = document.querySelector('[data-testid="${testid}"]');
+          if (el && el.getBoundingClientRect().height > 0) return true;
+          await sleep(60);
+        }
+        return false;
+      })()
+    `, 15_000);
+    // 点「+」弹 toast → 切地图视图 → 量胶囊与顶栏(假定此刻已在 420 宽的单栏档、对话视图)
+    const fireAndMeasure = () => jsTimeout(win.webContents, `
+      (async function() {
+        var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+        var q = function(s) { return document.querySelector(s); };
+        var toastSel = '[data-testid^="toast-"]:not([data-testid^="toast-action-"])';
+        var out = {};
+        try {
+          var chat = q('[data-testid="t3-btn-chat"]');
+          if (chat) chat.click();
+          for (var i = 0; i < 12; i++) { await sleep(60); if (q('[data-testid="thread-new"]')) break; }
+          var btn = q('[data-testid="thread-new"]');
+          if (!btn) return { error: 'no thread-new', vw: window.innerWidth };
+          btn.click();
+          for (var j = 0; j < 40; j++) { await sleep(50); if (q(toastSel)) break; }
+          if (!q(toastSel)) return { error: 'toast 没弹出来' };
+          var b = q('[data-testid="t3-btn-rail"]');
+          if (!b) return { error: 'no t3-btn-rail', vw: window.innerWidth };
+          b.click();
+          var tb = null;
+          for (var k = 0; k < 40; k++) { await sleep(60); tb = q('[data-testid="map-rail-topbar"]'); if (tb && tb.getBoundingClientRect().height > 0) break; }
+          if (!tb) return { error: 'no rail topbar' };
+          await sleep(150);  // 等胶囊按新布局重新落位
+          var toast = q(toastSel);
+          if (!toast) return { error: 'toast exited before measure' };
+          var rr = function(el) { var c = el.getBoundingClientRect(); return { l: c.left, t: c.top, r: c.right, b: c.bottom }; };
+          var tr = rr(toast), tbr = rr(tb);
+          var inter = function(a, c) { return a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b; };
+          out.toastTop = Math.round(tr.t * 10) / 10;
+          out.railTopbarBottom = Math.round(tbr.b * 10) / 10;
+          out.overlapsRailTopbar = inter(tr, tbr);
+          out.toastZ = getComputedStyle(toast.parentElement).zIndex;
+          out.vw = window.innerWidth;
+          return out;
+        } catch (e) { return Object.assign(out, { error: String(e) }); }
+      })()
+    `, 20_000);
+    try {
+      win.focus();
+      win.webContents.focus();
+      // ① 预备(宽窗):尾部 reload 后常是空会话态(thread-switcher-empty,无「+」),且地图球可能全锁 /
+      //    不在场(red10:balls=0)——不依赖球:API 建会话 + 写 last_session + reload,引导屏在场先点一键恢复
+      let ready = false;
+      let prep: Record<string, any> = {};
+      for (let attempt = 0; attempt < 2 && !ready; attempt++) {
+        prep = (await jsTimeout(win.webContents, `
+          (async function() {
+            var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+            var q = function(s) { return document.querySelector(s); };
+            var boot = q('[data-testid="boot-action-resume"]');
+            if (boot) { boot.click(); await sleep(1200); }
+            for (var i = 0; i < 12; i++) { if (q('[data-testid="thread-new"]')) return { step: 'ready' }; await sleep(150); }
+            var courses = await window.api.listCourses();
+            if (!courses.length) return { step: 'no-course' };
+            var courseId = courses[0].id;
+            for (var c = 0; c < courses.length; c++) { if (courses[c].id === 'seed-lookatstudy-guide') courseId = courses[c].id; }
+            var tree = await window.api.getCourseTree(courseId);
+            var lesson = null;
+            for (var n = 0; n < tree.length; n++) { if (tree[n].type === 'lesson') { lesson = tree[n]; break; } }
+            if (!lesson) return { step: 'no-lesson' };
+            await window.api.threadCreate({ courseId: courseId, focusNodeId: lesson.id });
+            await window.api.setSetting('last_session', JSON.stringify({ courseId: courseId, nodeId: lesson.id }));
+            location.reload();
+            return { step: 'reloading' };
+          })()
+        `, 30_000)) ?? {};
+        if (prep.step === "ready") ready = true;
+        else if (prep.step === "reloading") await new Promise((r) => setTimeout(r, 4500));
+        else break;
+      }
+      if (!ready) throw new Error("前置不满足: " + JSON.stringify(prep));
+      // ② 先缩到 420(T3 单栏档,默认对话视图),等分段切换器在场
+      if (!(await resizeViewport(win, 420, 800))) throw new Error("resize 420 failed");
+      const t3Rail = await waitPresent("t3-btn-rail", 30);
+      if (!t3Rail) throw new Error("resize 420 后单栏档没出现");
+      const t3New = await waitPresent("thread-new", 15);
+      if (t3New) {
+        // ③a 单栏档里有「+」:弹 toast → 切地图 → 量(缩窗耗时不占存活窗口)
+        t5 = (await fireAndMeasure()) ?? {};
+      } else {
+        // ③b 兜底(单栏档没有「+」):退回宽窗弹 toast,再缩窗切地图
+        if (!(await resizeViewport(win, prevW5, 800))) throw new Error("resize back failed");
+        if (!(await waitPresent("thread-new", 30))) throw new Error("宽窗下也没有「+」");
+        const fired = (await jsTimeout(win.webContents, `
+          (async function() {
+            var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+            var toastSel = '[data-testid^="toast-"]:not([data-testid^="toast-action-"])';
+            document.querySelector('[data-testid="thread-new"]').click();
+            for (var i = 0; i < 40; i++) { await sleep(50); if (document.querySelector(toastSel)) return true; }
+            return false;
+          })()
+        `, 10_000)) ?? false;
+        if (!fired) throw new Error("toast 没弹出来(宽窗)");
+        if (!(await resizeViewport(win, 420, 800))) throw new Error("resize 420 failed");
+        await waitPresent("t3-btn-rail", 30);
+        t5 = (await jsTimeout(win.webContents, `
+          (async function() {
+            var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+            var toastSel = '[data-testid^="toast-"]:not([data-testid^="toast-action-"])';
+            var out = {};
+            try {
+              var b = document.querySelector('[data-testid="t3-btn-rail"]');
+              if (!b) return { error: 'no t3-btn-rail', vw: window.innerWidth };
+              b.click();
+              var tb = null;
+              for (var k = 0; k < 40; k++) { await sleep(60); tb = document.querySelector('[data-testid="map-rail-topbar"]'); if (tb && tb.getBoundingClientRect().height > 0) break; }
+              if (!tb) return { error: 'no rail topbar' };
+              await sleep(150);
+              var toast = document.querySelector(toastSel);
+              if (!toast) return { error: 'toast exited before measure' };
+              var rr = function(el) { var c = el.getBoundingClientRect(); return { l: c.left, t: c.top, r: c.right, b: c.bottom }; };
+              var tr = rr(toast), tbr = rr(tb);
+              out.toastTop = Math.round(tr.t * 10) / 10;
+              out.railTopbarBottom = Math.round(tbr.b * 10) / 10;
+              out.overlapsRailTopbar = tr.l < tbr.r && tbr.l < tr.r && tr.t < tbr.b && tbr.t < tr.b;
+              out.toastZ = getComputedStyle(toast.parentElement).zIndex;
+              out.vw = window.innerWidth;
+              out.fallback = true;
+              return out;
+            } catch (e) { return Object.assign(out, { error: String(e) }); }
+          })()
+        `, 15_000)) ?? {};
+      }
+      // ④ 复位视口(校验过的恢复);失败就地记入 detail
+      if (!(await resizeViewport(win, prevW5, 800))) t5 = { error: String(t5.error ?? "") + " | viewport restore failed", ...t5 };
+      // ⑤ 等 toast 退场,不带出这一段
+      t5.toastGone = (await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+          for (var i = 0; i < 50; i++) { await sleep(200); if (!document.querySelector('[data-testid^="toast-"]:not([data-testid^="toast-action-"])')) return true; }
+          return false;
+        })()
+      `, 15_000)) ?? false;
+    } catch (e) {
+      t5 = { error: String(e) };
+      const backOk = await resizeViewport(win, prevW5, 800);
+      if (!backOk) t5.error += " | viewport restore failed";
+    }
+    await new Promise((r) => setTimeout(r, 700));
+    results.push({
+      name: "ui-polish: toast clears the map rail top bar in T3 map view",
+      ok: t5.error === undefined && typeof t5.toastTop === "number" && typeof t5.railTopbarBottom === "number"
+        && t5.toastTop >= t5.railTopbarBottom && t5.overlapsRailTopbar === false && Number(t5.toastZ) > 40 && t5.toastGone === true,
+      detail: t5,
+    });
+  }
 
   const allOk = results.every((r) => r.ok);
   const report = { overall: allOk, results, timestamp: new Date().toISOString() };

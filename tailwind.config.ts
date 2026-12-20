@@ -58,7 +58,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"DIN Round"', "system-ui", "-apple-system", "sans-serif"],
+        sans: ["system-ui", "-apple-system", "sans-serif"],
       },
       // 动效曲线:与 index.css :root 的 --ease-* 同值。Tailwind 用字符串字面量,
       // 改曲线两处同步(index.css 用 var() 给 component class,Tailwind 给 utility)。

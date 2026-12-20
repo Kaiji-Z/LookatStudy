@@ -38,7 +38,7 @@ export function DiagramViewerModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/80"
+      className="fixed inset-0 z-[var(--z-overlay)] flex flex-col bg-black/80"
       data-testid="diagram-viewer-modal"
       data-noswipe="" /* T3 切栏滑动手势不接管弹窗 */
       role="dialog"

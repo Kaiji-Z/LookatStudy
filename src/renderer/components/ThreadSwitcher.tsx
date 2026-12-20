@@ -233,7 +233,7 @@ export function ThreadSwitcher({
           <div
             ref={menuRef}
             style={{ position: "fixed", top: menuPos.top, left: menuPos.left }}
-            className="z-50 w-32 bg-surface-0 rounded-lg shadow-pop py-1 border border-[var(--border-faint)]"
+            className="z-[var(--z-overlay)] w-32 bg-surface-0 rounded-lg shadow-pop py-1 border border-[var(--border-faint)]"
             data-testid={`thread-menu-${th.id.slice(0, 8)}`}
             onClick={(e) => e.stopPropagation()}
           >

@@ -1392,7 +1392,7 @@ function AssetThumb({ asset }: { asset: NodeAsset }) {
       </button>
       {expanded && dataUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-8 cursor-pointer"
+          className="fixed inset-0 z-[var(--z-fullscreen)] bg-black/80 flex items-center justify-center p-8 cursor-pointer"
           onClick={() => setExpanded(false)}
         >
           <img src={dataUrl} alt={asset.altText ?? asset.filename} data-asset-id={asset.id} className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg" />

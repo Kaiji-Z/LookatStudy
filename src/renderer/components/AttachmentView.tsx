@@ -81,7 +81,7 @@ function Lightbox({ src, name, onClose }: { src: string; name: string; onClose: 
       aria-modal="true"
       aria-label={name}
       tabIndex={-1}
-      className="fixed inset-0 z-[70] bg-black/80 flex items-center justify-center p-8 cursor-zoom-out animate-[toast-enter_.15s_ease-out]"
+      className="fixed inset-0 z-[var(--z-fullscreen)] bg-black/80 flex items-center justify-center p-8 cursor-zoom-out animate-[toast-enter_.15s_ease-out]"
       onClick={onClose}
       data-testid="attachment-lightbox"
     >

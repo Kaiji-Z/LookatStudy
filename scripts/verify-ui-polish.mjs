@@ -1556,5 +1556,25 @@ const test = (name, fn) => {
   });
 }
 
+
+test("T30 画像弹窗空态:profileGet 的 null 兜底 emptyProfile,未设置画像也落到表单", () => {
+  // 收尾复评(2026-12-20)挖出的既有缺陷:未设置画像的用户在「我声明的」区永久卡骨架,表单永远不出。:profileGet 的 null 必须兜底成 emptyProfile(不许「null = 加载中」混进渲染分支)──
+  // 收尾复评(2026-12-20)挖出的既有缺陷:未设置画像的用户在「我声明的」区永久卡骨架,表单永远不出。
+  const pmCode = stripComments(read(join(RENDERER, "components", "PersonalProfileModal.tsx")));
+  assert.ok(
+    /profileGet\(\)\s*\.then\(\(p\) => setProfile\(p \?\? emptyProfile\(\)\)\)/.test(pmCode),
+    "PersonalProfileModal:挂载加载必须把 profileGet 的 null 兜底成 emptyProfile(p ?? emptyProfile)",
+  );
+  assert.ok(
+    !/profileGet\(\)\s*\.then\(setProfile\)/.test(pmCode),
+    "PersonalProfileModal:不允许把 profileGet 的结果裸喂 setProfile(null 会卡死骨架)",
+  );
+  const uiTestCode = read(join(ROOT, "src", "main", "dev-harness", "ui-test.ts"));
+  assert.ok(
+    uiTestCode.includes("ui-polish: profile modal shows the declaration form when no profile has been set"),
+    "ui-test 缺画像空态的真实 GUI 断言(清空画像 → 开弹窗 → 表单必须出现)",
+  );
+});
+
 console.log(`\n${passed === total ? "ALL PASS" : "FAILED"}: ${passed}/${total}`);
 if (passed !== total) process.exit(1);

@@ -6511,6 +6511,62 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     });
   }
 
+  // ── ui-polish 画像空态:未设置画像(learner_profile 缺失)时弹窗必须落到表单,不许永久骨架 ──
+  // profile:get 对未设置返回 null,渲染层曾用「profile ? 表单 : 骨架」的 falsy 判断把它卡死在骨架
+  // (v0.36 起既有,收尾复评 2026-12-20 挖出);修复 = 渲染层把 null 兜底成 emptyProfile。
+  {
+    let p6: Record<string, any> = {};
+    try {
+      win.focus();
+      win.webContents.focus();
+      const saved6: unknown = await jsTimeout(win.webContents, `window.api.profileGet()`, 10_000);
+      await jsTimeout(win.webContents, `window.api.setSetting('learner_profile', '')`, 10_000);
+      // 弹窗只在挂载时拉 profileGet:先关掉可能开着的,再重开
+      await jsTimeout(win.webContents, `
+        (function() {
+          var m = document.querySelector('[data-testid="profile-modal"]');
+          var c = document.querySelector('[data-testid="profile-close"]');
+          if (m && c) c.click();
+          return true;
+        })()
+      `, 10_000).catch(() => {});
+      await new Promise((r) => setTimeout(r, 400));
+      await jsTimeout(win.webContents, `document.querySelector('[data-testid="header-profile"]').click(); true`, 10_000);
+      const m6: Record<string, any> = await jsTimeout(win.webContents, `
+        (async function() {
+          var sleep = function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); };
+          var q = function(s) { return document.querySelector(s); };
+          var out = {};
+          for (var i = 0; i < 20; i++) { await sleep(150); if (q('[data-testid="profile-modal"]')) break; }
+          await sleep(800);  // 等 IPC 往返(修复前这里永远是骨架、0 个输入)
+          out.modalOpen = !!q('[data-testid="profile-modal"]');
+          out.fields = document.querySelectorAll('[data-testid="profile-modal"] input, [data-testid="profile-modal"] textarea, [data-testid="profile-modal"] select').length;
+          out.skeleton = document.querySelectorAll('[data-testid="profile-declared-skeleton"]').length;
+          return out;
+        })()
+      `, 20_000) ?? {};
+      p6 = m6;
+      // 收尾:关弹窗 + 还原画像(先前有就写回,没有就保持空)
+      await jsTimeout(win.webContents, `
+        (function() {
+          var c = document.querySelector('[data-testid="profile-close"]');
+          if (c) c.click();
+          return true;
+        })()
+      `, 10_000).catch(() => {});
+      if (saved6 !== null && saved6 !== undefined) {
+        await jsTimeout(win.webContents, `window.api.setSetting('learner_profile', ${JSON.stringify(JSON.stringify(saved6))})`, 10_000).catch(() => {});
+      }
+    } catch (e) {
+      p6 = { error: String(e), ...p6 };
+    }
+    results.push({
+      name: "ui-polish: profile modal shows the declaration form when no profile has been set",
+      ok: p6.error === undefined && p6.modalOpen === true && p6.skeleton === 0 && (p6.fields ?? 0) >= 2,
+      detail: p6,
+    });
+  }
+
   const allOk = results.every((r) => r.ok);
   const report = { overall: allOk, results, timestamp: new Date().toISOString() };
   writeFileSync(join(process.cwd(), ".ui-test-result.json"), JSON.stringify(report, null, 2));

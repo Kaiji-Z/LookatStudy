@@ -88,7 +88,9 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
   }, []);
 
   useEffect(() => {
-    void api.profileGet().then(setProfile).catch(() => setProfile(emptyProfile()));
+    // profile:get 对未设置画像返回 null(「宽容解析」契约):兜底成 emptyProfile,否则
+    // 「profile ? 表单 : 骨架」会把 null 当加载中,骨架永不退场(v0.36 起既有,2026-12-20 复评挖出)
+    void api.profileGet().then((p) => setProfile(p ?? emptyProfile())).catch(() => setProfile(emptyProfile()));
     refreshProposals();
     void api.hasSetting("flag_memory_system").then((on) => refreshMemory(on)).catch(() => refreshMemory(false));
   }, [refreshProposals, refreshMemory]);
@@ -111,7 +113,7 @@ export default function PersonalProfileModal({ onClose, onProfileSaved }: Person
         else await api.rejectProposal(id);
         refreshProposals();
         // apply 可能改画像 → 拉新
-        void api.profileGet().then(setProfile).catch(() => {});
+        void api.profileGet().then((p) => { if (p) setProfile(p); }).catch(() => {});
       } finally {
         setBusy(false);
       }

@@ -103,7 +103,7 @@ npx tsx scripts/live-test/live-test-subtitle-corpus.mjs # 字幕成文核查(fre
 npx tsx scripts/live-test/live-test-pptx-corpus.mjs    # PPTX 解析核查(PyPI python-pptx 真 PowerPoint fixtures 12 件含病理;表格找回/备注/图片/诚实空)
 node scripts/build-termux-voice.mjs  # Termux 语音引擎包(NDK 交叉编译,~12MB;CI termux-voice.yml 同源)
 
-npm run verify:core       # 134 pure-Node/tsx logic test suites (feat/ui-polish +verify-ui-polish:可访问性红线/令牌一致性/滚动降级/触屏命中区/胶囊锚点/右栏标题去重/文字对比度/图卡适屏几何/复习抽屉层级/结算页对齐/Overlay 原语/Esc 分层/骨架屏/标签页方向键/浏览器表面(选区·光标·滚动条)/启动字号/z 层级七档令牌/死代码零引用 源级+纯函数守卫(84 条);v0.40.1 +verify-voice-append:续录拼接 CJK 纯函数,issue #20;v0.39 +verify-review-session:复习会话轮次状态/收束写入/引擎接线/同源纪律;i18n kickoff 标记纪律;+verify-ui-lang-boot:界面语言首启跟随系统 locale 纯函数/子进程真实模块初始化/显式选择优先/源级接线守卫——AppImage 目录收录前提,PR #9039) (incl. verify-serve: real bundle child process;verify-build-manifest 无 dist 时 SKIP,CI 在 vite build 后另跑;六个安全加固套件 ipc-input-guards/xss-hardening/db-migration/secret-handling/engine-hardening/p23-hardening 守 2026-09-13 审计修复面)
+npm run verify:core       # 134 pure-Node/tsx logic test suites (feat/ui-polish +verify-ui-polish:可访问性红线/令牌一致性/滚动降级/触屏命中区/胶囊锚点/右栏标题去重/文字对比度/图卡适屏几何/复习抽屉层级/结算页对齐/Overlay 原语/Esc 分层/骨架屏/标签页方向键/浏览器表面(选区·光标·滚动条)/启动字号/z 层级七档令牌/死代码零引用/画像空态 null 兜底 源级+纯函数守卫(85 条);v0.40.1 +verify-voice-append:续录拼接 CJK 纯函数,issue #20;v0.39 +verify-review-session:复习会话轮次状态/收束写入/引擎接线/同源纪律;i18n kickoff 标记纪律;+verify-ui-lang-boot:界面语言首启跟随系统 locale 纯函数/子进程真实模块初始化/显式选择优先/源级接线守卫——AppImage 目录收录前提,PR #9039) (incl. verify-serve: real bundle child process;verify-build-manifest 无 dist 时 SKIP,CI 在 vite build 后另跑;六个安全加固套件 ipc-input-guards/xss-hardening/db-migration/secret-handling/engine-hardening/p23-hardening 守 2026-09-13 审计修复面)
 
 
 npm run self-test         # electron main DB-layer self-check → .self-test-result.json (headless)

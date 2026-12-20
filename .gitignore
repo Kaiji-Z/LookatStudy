@@ -91,7 +91,9 @@ scripts/fixtures/pptx-corpus/
 .verify-shimeji-data/
 .shimeji-research/
 .highlight-test-result.json
-.impeccable/
+# impeccable 本地工作区;design-full.md 是 DESIGN.md(地图)指向的正文,入库保可移植
+.impeccable/*
+!.impeccable/design-full.md
 
 # models.dev api.json 下载缓存(build-model-catalog.mjs;--keep 离线重跑用)
 scripts/fixtures/models-dev/

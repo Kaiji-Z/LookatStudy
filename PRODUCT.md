@@ -1,20 +1,14 @@
 # LookatStudy — Product Definition
 
 ## What
-Local-first AI learning platform. Turns any GitHub documentation repository into a Duolingo-style course you can actually finish: gated skill-tree map, AI tutor with mastery tracking, spaced repetition, streaks. Electron desktop app, BYO LLM key, all data local.
+Local-first AI learning platform. Turns any GitHub documentation repository into a Duolingo-style course you can actually finish: gated skill-tree map, AI tutor with mastery tracking, spaced repetition, streaks. Electron desktop app, BYO LLM key, all data local. (The `android/` directory is only a launcher APK that opens the served web bundle for phones, not a native Android app.)
 
 ## Who
 Self-directed learners studying from open-source learning repos (e.g. Microsoft AI-For-Beginners, system-design-primer). People who find raw documentation hard to follow and want guided, interactive learning with progress tracking — and who stay motivated by game-like feedback (stars, crowns, streaks) without crossing into gambling-style dark patterns.
 
-## Register
-**Playful Product** — design serves the task of learning AND the emotion of wanting to learn. Familiarity is a feature; so is delight. Earned trust, earned joy.
+## Platform
 
-This is a hybrid register. It inherits Product's discipline (state semantics, consistency, no decorative noise that obscures function) and adds the game-like layer that turns "I should study" into "I want to do one more lesson":
-
-- **From Product**: consistent component vocabulary, full state coverage (hover/focus/active/disabled/loading/error), 150-250ms state-conveying motion, density when users need it, accuracy over surprise.
-- **From Game**: 3D depth on the skill-tree nodes, stars and crowns as earned achievement, a restrained pulse on the "your turn" node, color-coded mastery, immediate feedback on answers.
-
-The line we hold: **game-like feedback serves learning motivation, not engagement extraction.** No gems shop, no loot-box animations, no loss-aversion streaks, no leaderboards that punish. Streaks use free monthly freezes, not virtual currency. Stars reflect real mastery (BKT-driven), not grinding.
+web
 
 ## Color strategy
 **Full palette** — six named roles, each used deliberately. Playful and purposeful on dark surfaces.

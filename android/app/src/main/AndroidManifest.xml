@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 引导器的「去放行」第一路:Termux 定向豁免弹窗(ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,包名指向 com.termux) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <queries>
         <package android:name="com.termux" />

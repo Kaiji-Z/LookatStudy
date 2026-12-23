@@ -80,6 +80,33 @@
                 android:text="@string/status_checking" />
         </LinearLayout>
 
+        <!-- 后台运行权限行(代码更新):检测 Termux 白名单状态,点击进放行引导 -->
+        <LinearLayout
+            android:id="@+id/batteryRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:layout_marginTop="10dp">
+
+            <View
+                android:id="@+id/batteryDot"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:background="@drawable/dot_status" />
+
+            <TextView
+                android:id="@+id/batteryText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:textColor="@color/ink_dim"
+                android:textSize="13sp" />
+        </LinearLayout>
+
         <!-- 主操作(3D 品牌按钮) -->
         <Button
             android:id="@+id/actionButton"

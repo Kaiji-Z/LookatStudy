@@ -103,7 +103,7 @@ npx tsx scripts/live-test/live-test-subtitle-corpus.mjs # 字幕成文核查(fre
 npx tsx scripts/live-test/live-test-pptx-corpus.mjs    # PPTX 解析核查(PyPI python-pptx 真 PowerPoint fixtures 12 件含病理;表格找回/备注/图片/诚实空)
 node scripts/build-termux-voice.mjs  # Termux 语音引擎包(NDK 交叉编译,~12MB;CI termux-voice.yml 同源)
 
-npm run verify:core       # 135 pure-Node/tsx logic test suites (feat/mobile-usability +verify-mobile-usability:窄屏(<768)模型管理两级导航状态机 / 安卓系统返回键 history 守卫纯函数直测 + 源级接线 13 条,真 GUI 断言在 ui-test 的 mobile-usability 五条;feat/ui-polish +verify-ui-polish:可访问性红线/令牌一致性/滚动降级/触屏命中区/胶囊锚点/右栏标题去重/文字对比度/图卡适屏几何/复习抽屉层级/结算页对齐/Overlay 原语/Esc 分层/骨架屏/标签页方向键/浏览器表面(选区·光标·滚动条)/启动字号/z 层级七档令牌/死代码零引用/画像空态 null 兜底 源级+纯函数守卫(85 条);v0.40.1 +verify-voice-append:续录拼接 CJK 纯函数,issue #20;v0.39 +verify-review-session:复习会话轮次状态/收束写入/引擎接线/同源纪律;i18n kickoff 标记纪律;+verify-ui-lang-boot:界面语言首启跟随系统 locale 纯函数/子进程真实模块初始化/显式选择优先/源级接线守卫——AppImage 目录收录前提,PR #9039) (incl. verify-serve: real bundle child process;verify-build-manifest 无 dist 时 SKIP,CI 在 vite build 后另跑;六个安全加固套件 ipc-input-guards/xss-hardening/db-migration/secret-handling/engine-hardening/p23-hardening 守 2026-09-13 审计修复面)
+npm run verify:core       # 135 pure-Node/tsx logic test suites (feat/mobile-usability +verify-mobile-usability:窄屏(<768)模型管理两级导航状态机 / 安卓系统返回键 history 守卫纯函数直测 + 源级接线共 20 条(批次 B 13 / T14-T17 服务看门狗+品牌指引 / T18-T20 引导器后台放行链·HTTP 三态探活·安装脚本与 README 故障文案),真 GUI 断言在 ui-test 的 mobile-usability 五条;feat/ui-polish +verify-ui-polish:可访问性红线/令牌一致性/滚动降级/触屏命中区/胶囊锚点/右栏标题去重/文字对比度/图卡适屏几何/复习抽屉层级/结算页对齐/Overlay 原语/Esc 分层/骨架屏/标签页方向键/浏览器表面(选区·光标·滚动条)/启动字号/z 层级七档令牌/死代码零引用/画像空态 null 兜底 源级+纯函数守卫(85 条);v0.40.1 +verify-voice-append:续录拼接 CJK 纯函数,issue #20;v0.39 +verify-review-session:复习会话轮次状态/收束写入/引擎接线/同源纪律;i18n kickoff 标记纪律;+verify-ui-lang-boot:界面语言首启跟随系统 locale 纯函数/子进程真实模块初始化/显式选择优先/源级接线守卫——AppImage 目录收录前提,PR #9039) (incl. verify-serve: real bundle child process;verify-build-manifest 无 dist 时 SKIP,CI 在 vite build 后另跑;六个安全加固套件 ipc-input-guards/xss-hardening/db-migration/secret-handling/engine-hardening/p23-hardening 守 2026-09-13 审计修复面)
 
 
 npm run self-test         # electron main DB-layer self-check → .self-test-result.json (headless)
@@ -422,7 +422,9 @@ them as load-bearing, not optional.
 /src/renderer/          React UI — never touches DB/files/keys directly
 /shared/                types + shared channel/WS protocol shared across main + renderer
 /android/               LookatStudy 手机引导器 APK(Termux 安装 + 一键一行安装 + 常用操作命令卡片
-                        + Custom Tab;gradle 工程,termux.apk 构建时 fetch 不入库;见 android/README.md)
+                        + 浏览器打开本机服务 + 后台运行权限状态行/放行引导(BatteryGuide 放行链+厂商表,2026-12-23)
+                        + WebUi HTTP 两步三态探活(没启动/被挂起分辨,挂起卡=回 Termux/放行/重试+onResume 重探);
+                        gradle 工程,termux.apk 构建时 fetch 不入库(本机构建从主检出拷 res/raw/termux.apk + android/local.properties);见 android/README.md)
 ```
 
 **The rule, stated once:** `docs/` (when it exists) and the root `.md` files are

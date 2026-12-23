@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -106,7 +105,7 @@ class HelpActivity : AppCompatActivity() {
         }
 
         sectionLabel(list, "系统")
-        list.addView(commandCard(Cmd("电池白名单(后台保活)", "设置 → 应用 → Termux → 不受限制", GOLD)) {
+        list.addView(commandCard(Cmd("后台运行放行(防冻结)", BatteryGuide.vendorHint(android.os.Build.MANUFACTURER), GOLD)) {
             openBatteryOptimizationSettings()
         }, cardParams())
         list.addView(commandCard(Cmd("开机自启(装 Termux:Boot)", "复制自启配置命令", ACCENT)) {
@@ -190,22 +189,9 @@ class HelpActivity : AppCompatActivity() {
     }
 
     private fun openBatteryOptimizationSettings() {
-        try {
-            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:$packageName")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(intent)
-            } catch (_: Exception) {
-                Toast.makeText(this, "无法打开电池设置", Toast.LENGTH_SHORT).show()
-            }
-        }
+        // 2026-12-23 复用统一放行链(定向弹窗 → Termux 应用信息页 → 系统电池列表);
+        // 旧版兜底分支写成了 package:$packageName——指向启动器自己,是个真 bug
+        BatteryGuide.openAllowFlow(this)
     }
 
     private fun openTermuxBootInstall() {

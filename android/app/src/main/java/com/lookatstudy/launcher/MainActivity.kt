@@ -30,6 +30,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var actionButton: Button
     private lateinit var openWebButton: Button
+    private lateinit var batteryRow: android.view.View
+    private lateinit var batteryDot: android.view.View
+    private lateinit var batteryText: TextView
 
     companion object {
         private const val TAG = "LookatStudy"
@@ -67,6 +70,9 @@ class MainActivity : AppCompatActivity() {
         statusText = findViewById(R.id.statusText)
         actionButton = findViewById(R.id.actionButton)
         openWebButton = findViewById(R.id.openWebButton)
+        batteryRow = findViewById(R.id.batteryRow)
+        batteryDot = findViewById(R.id.batteryDot)
+        batteryText = findViewById(R.id.batteryText)
 
         openWebButton.setOnClickListener {
             startActivity(Intent(this, WebUiActivity::class.java))
@@ -75,6 +81,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.helpButton).setOnClickListener {
             startActivity(Intent(this, HelpActivity::class.java))
         }
+
+        // 后台权限状态行:点开引导(原因 + 厂商路径 + 三层放行链)
+        batteryRow.setOnClickListener { showBatteryGuide() }
 
         updateState()
     }
@@ -101,6 +110,35 @@ class MainActivity : AppCompatActivity() {
     private fun updateState() {
         openWebButton.isEnabled = isTermuxInstalled()
         if (isTermuxInstalled()) showTermuxReady() else showInstallTermux()
+        updateBatteryRow()
+    }
+
+    /** 后台权限状态行:绿 = AOSP 白名单已含 Termux;灰 = 待放行(注意厂商开关另行指引,这里只是 AOSP 层) */
+    private fun updateBatteryRow() {
+        val allowed = BatteryGuide.isIgnoring(this)
+        (batteryDot.background.mutate() as? GradientDrawable)?.setColor(
+            Color.parseColor(if (allowed) "#58CC02" else "#5E8266")
+        )
+        batteryText.text = if (allowed) {
+            "后台运行权限:已允许(Termux 在电池优化白名单)"
+        } else {
+            "后台运行权限:待放行 —— 否则切走后服务会被冻结(点这里处理)"
+        }
+    }
+
+    /** 放行引导弹层:一句原因 + 厂商一句话 + [去放行](三层链)+ [知道了] */
+    private fun showBatteryGuide() {
+        val message = buildString {
+            append("手机系统可能在后台冻结 Termux,表现为网页打不开、点了没反应。\n\n")
+            append(BatteryGuide.vendorHint(android.os.Build.MANUFACTURER))
+            append("\n\n先走系统弹窗允许「忽略电池优化」,再按上面的品牌路径检查厂商开关。")
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("允许后台运行")
+            .setMessage(message)
+            .setPositiveButton("去放行") { _, _ -> BatteryGuide.openAllowFlow(this) }
+            .setNegativeButton("知道了", null)
+            .show()
     }
 
     /** 状态点换色:shape drawable mutate 后 setColor */

@@ -27,12 +27,18 @@
  *   T15 android-bg-guide 品牌表:≥5 品牌(vivo 必须在列,点私有「后台高耗电」开关)+ 通用兜底 + UA 检测
  *   T16 api-web 看门狗接线:settings:has 探活 / visibilitychange·online·失败触发 / 退避重连 / 健康事件
  *   T17 ServiceHealthBanner:isWebRuntime 把门、重试/指引/唤醒三出口、i18n 双语、永不碰 key/token
+ *   —— 批次 A-launcher(引导器 + 安装脚本 + README;2026-12-23)——
+ *   T18 引导器:BatteryGuide 三路放行链(vivo 等厂商表)+ 主屏状态行 + WebUi HTTP 三态探活
+ *       (TCP 握手内核代答会误判冻结为可达)+ Help 兜底包名修复 + 清单 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+ *   T19 安装脚本第 6 步:系统弹窗 ≠ 厂商开关、冻结后果、用户可见症状;bash -n
+ *   T20 README 手机节:冻结故障条目 + 放行样例 + ADB 直达命令
  *
  * 跑法: npx tsx scripts/verify-mobile-usability.mjs (也被 verify:core 调用;tsx 是为了直测
  *       modal-nav / modal-history 两个纯函数模块)
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -434,6 +440,70 @@ test("T17 ServiceHealthBanner:只在 web 运行时挂载;重试/品牌指引/唤
     const n = (i18nSrc.match(new RegExp(k.replace(/\./g, "\\.") + '":', "g")) ?? []).length;
     assert.equal(n, 2, `i18n 键 ${k} 应恰有 zh-CN / en 两条,实际 ${n}`);
   }
+});
+
+/* ═════════════════ 批次 A-launcher(2026-12-23):引导器可知可修 + 安装脚本/README ═════════════════ */
+
+/* ───────────────────────── T18 ───────────────────────── */
+test("T18 引导器:后台放行三路链 + 主屏状态行 + HTTP 三态探活 + 兜底包名修复 + 清单权限", () => {
+  const LR = join(ROOT, "android/app/src/main/java/com/lookatstudy/launcher");
+  const bg = code(join(LR, "BatteryGuide.kt"));
+  assert.ok(/isIgnoringBatteryOptimizations\(/.test(bg), "BatteryGuide 必须用 PowerManager.isIgnoringBatteryOptimizations 检测 Termux");
+  for (const s of [
+    "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "ACTION_APPLICATION_DETAILS_SETTINGS",
+    "ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS",
+  ]) {
+    assert.ok(bg.includes(s), `BatteryGuide 放行链缺 ${s}(定向弹窗 → Termux 应用信息页 → 系统电池优化列表)`);
+  }
+  // 定向豁免弹窗必须以「还没进白名单」为前提(真机 vivo 实测:已放行时 startActivity 不抛错但
+  // 系统弹窗不出现,无条件发它会把链钉死在无害第一步)
+  assert.ok(/if \(!isIgnoring\(activity\)\)/.test(bg), "BatteryGuide 第 1 路必须 isIgnoring 门控(已放行时直接走应用信息页)");
+  assert.ok(/package:\$TERMUX/.test(bg), "定向弹窗 / 应用信息页必须带 package:com.termux(兜底 bug 的教训:别指到启动器自己)");
+  // 厂商指引必须是真 when 分支(注释里提一嘴不算——变异闭环教训:弱 includes 会被注释救活)
+  for (const b of ["vivo", "huawei", "xiaomi", "oppo", "samsung"]) {
+    assert.ok(new RegExp(`^ *"(${b})"`, "m").test(bg), `BatteryGuide 厂商表缺 ${b} 的 when 分支(与安装脚本第 6 步 / 网页品牌表同口径)`);
+  }
+  const main = code(join(LR, "MainActivity.kt"));
+  assert.ok(/BatteryGuide\.isIgnoring/.test(main), "MainActivity 必须检测并显示后台权限状态行");
+  assert.ok(/batteryRow\.setOnClickListener/.test(main), "后台权限状态行必须可点(点了才有引导对话框——接线守卫锚调用点)");
+  assert.ok(/BatteryGuide\.openAllowFlow/.test(main), "主屏「去放行」必须走 BatteryGuide.openAllowFlow");
+  const layout = read(join(ROOT, "android/app/src/main/res/layout/activity_main.xml"));
+  assert.ok(layout.includes('android:id="@+id/batteryText"'), "主屏布局缺后台权限状态行 batteryText");
+  const help = code(join(LR, "HelpActivity.kt"));
+  assert.ok(!/package:\$packageName/.test(help), "HelpActivity 兜底不得再指向启动器自己(旧 bug;「指向 Termux」由共享的 BatteryGuide 承担,那边的 package:\$TERMUX 已单独守)");
+  assert.ok(/BatteryGuide\.openAllowFlow/.test(help), "HelpActivity 电池卡必须复用 BatteryGuide.openAllowFlow");
+  const web = code(join(LR, "WebUiActivity.kt"));
+  assert.ok(/HttpURLConnection/.test(web), "WebUi 探活必须升级为 HTTP 真请求(TCP 握手由内核代答,冻结的进程照样「可达」)");
+  assert.ok((web.match(/\b2000\b/g) ?? []).length >= 3, "探活三处超时都必须 ~2s(TCP connect + HTTP connect + HTTP read;单独一处被改长其余仍要守住)");
+  assert.ok(/挂起/.test(web), "WebUi 必须有「被挂起」状态文案(连得上但不回话)");
+  assert.ok(/还没启动/.test(web), "WebUi 保留「还没启动」状态");
+  assert.ok(/回到 Termux/.test(web) && /允许后台运行/.test(web), "挂起卡必须有「回到 Termux」「允许后台运行」两个出口");
+  // 出口必须是真调用点(只留按钮文案不接放行链 = 假出口;锚调用点的教训与 api-web T16 同源)
+  assert.ok(/允许后台运行"\) \{ BatteryGuide\.openAllowFlow/.test(web), "挂起卡的「允许后台运行」必须真接 BatteryGuide.openAllowFlow");
+  assert.ok(/onResume/.test(web), "WebUi 回到前台必须自动重探");
+  assert.ok(/BatteryGuide\./.test(web), "挂起卡必须接 BatteryGuide(放行链 / 厂商一句话)");
+  const mf = read(join(ROOT, "android/app/src/main/AndroidManifest.xml"));
+  assert.ok(mf.includes("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"), "清单必须声明 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS(定向豁免弹窗需要)");
+});
+
+/* ───────────────────────── T19 ───────────────────────── */
+test("T19 安装脚本第 6 步:讲清「系统弹窗 ≠ 厂商开关」与冻结后果;bash -n 仍过", () => {
+  const sh = read(join(ROOT, "scripts/install-termux.sh"));
+  assert.ok(/冻结/.test(sh), "必须讲清不放行的后果(切走后服务被系统冻结)");
+  assert.ok(/后台耗电|后台高耗电/.test(sh), "必须点名厂商私有的后台耗电开关(真机实测 AOSP 白名单拦不住)");
+  assert.ok(/打不开|没反应/.test(sh), "必须写明用户可见的症状(网页打不开 / 点了没反应)");
+  assert.ok(/电池优化/.test(sh), "系统弹窗路径仍在");
+  const r = spawnSync("bash", ["-n", join(ROOT, "scripts/install-termux.sh")], { encoding: "utf8", shell: process.platform === "win32" });
+  assert.equal(r.status, 0, `bash -n 语法必须过:${r.stderr}`);
+});
+
+/* ───────────────────────── T20 ───────────────────────── */
+test("T20 README 手机节:冻结故障条目 + 放行路径样例 + ADB 直达命令", () => {
+  const rm = read(join(ROOT, "README.md"));
+  assert.ok(/后台耗电|冻结/.test(rm), "README 缺冻结 / 后台耗电故障条目");
+  assert.ok(/adb shell am start/.test(rm), "README 缺 ADB 直达命令(插线用户一键到设置)");
+  assert.ok(/后台高耗电/.test(rm), "README 缺 vivo 路径样例(作者实测的机型)");
 });
 
 console.log(`\n${passed === total ? "ALL PASS" : "FAILED"}: ${passed}/${total}`);

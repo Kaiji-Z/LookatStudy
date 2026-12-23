@@ -566,8 +566,12 @@ else
 fi
 
 # ── 6. 电池优化:自动弹系统白名单对话框 + 按厂商给手动路径 ────
+# 注意:上面这个系统弹窗只是 AOSP 层的第一步,不是全部——各品牌还有自己的后台管理
+# (vivo「后台高耗电」、华为「应用启动」、小米「省电策略」等),真机实测 AOSP 白名单
+# 照样拦不住冻结。不放行的后果:切走(回桌面/锁屏)后服务被系统冻结,网页打不开、
+# 点了没反应;切回 Termux 点一下屏幕能临时唤醒,彻底解决靠下面的厂商开关。
 am start -a android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS -d package:com.termux >/dev/null 2>&1 \
-  && ok "已打开电池优化设置,请点「允许」" \
+  && ok "已打开电池优化设置,请点「允许」(这只是第一步,厂商开关见下行)" \
   || warn "无法自动打开电池设置,请按下面厂商指引手动设置"
 
 case "$(getprop ro.product.manufacturer 2>/dev/null | tr '[:upper:]' '[:lower:]')" in

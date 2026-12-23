@@ -199,8 +199,10 @@ try {
 
   // ── T4 真渲染层 web 传输(E2E):invoke + 事件订阅 + 完整导入管线 ──
   try {
-    // 浏览器全局桩:api-web.ts 只依赖 window.location/localStorage/setTimeout/WebSocket
+    // 浏览器全局桩:api-web.ts 只依赖 window.location/localStorage/setTimeout/setInterval/
+    // addEventListener + document.visibilityState/WebSocket(2026-12-23 看门狗 startPolling 加入依赖面)
     const store = new Map();
+    const noopListener = () => {};
     globalThis.window = {
       location: { protocol: "http:", host: `127.0.0.1:${port}`, search: `?token=${token}` },
       localStorage: {
@@ -209,7 +211,14 @@ try {
       },
       setTimeout,
       clearTimeout,
+      // 看门狗轮询:桩里只登记不真走时钟(探活由 startPolling 的立即触发覆盖)
+      setInterval: () => 0,
+      clearInterval: () => {},
+      addEventListener: noopListener,
+      // 健康广播:setHealth 只在健康变化时派发(套件收尾杀服务会触发一次 down → 派发不能崩)
+      dispatchEvent: () => true,
     };
+    globalThis.document = { visibilityState: "visible", addEventListener: noopListener };
     globalThis.WebSocket = WebSocket;
     const { installWebApi } = await import("../src/renderer/lib/api-web.ts");
     await installWebApi();
@@ -322,3 +331,6 @@ try {
 console.log(`\n${passed} passed`);
 if (process.exitCode) console.error("=== serve 验证: 失败 ❌ ===");
 else console.log("=== serve 验证: 通过 ✅ ===");
+// T4 引入真 api-web 后,看门狗的指数退避探活在服务进程死后会无限重试,事件循环永不排空——
+// 结论已定,显式退场(2026-12-23)。
+process.exit(process.exitCode ? 1 : 0);

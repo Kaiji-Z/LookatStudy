@@ -123,6 +123,18 @@ apt update && apt full-upgrade -y
 
 上面两步只救得动「apt 还活着」的环境。万一 `apt` 自己也报 `CANNOT LINK`(断裂深入共享库层,升级命令本身都起不来),就别再折腾镜像了:没有重要数据,Android 设置 → 应用 → Termux → 清除数据(或卸载重装),再执行新安装命令——新命令不再升级预装 curl,不会复发。有数据要保,先把 `~/lookatstudy` 和 `~/.lookatstudy` 备份出去再清除;或用仍然可用的 wget 从镜像手动下载 libssl/libcurl/curl 的 `.deb` 用 `dpkg -i` 拉齐(wget 和 dpkg 都不链接 libcurl)。
 
+### 网页打不开、点了没反应?先看后台权限
+
+最常见的故障不是安装坏了,而是手机系统把 Termux **冻结**了:切到桌面或锁屏一会儿后,服务被系统的后台管理挂起——连接还在,但不再响应,于是网页打不开、操作没反应;切回 Termux 点一下屏幕又能用。**彻底解决 = 允许 Termux 在后台运行**:
+
+- 安装脚本最后一步会自动弹系统「电池优化」对话框,点「允许」——但这只是 AOSP 层的第一步;各品牌还有自己的后台管理开关(vivo 的「后台高耗电」、华为的「应用启动」、小米的「省电策略」等),**那一层才是决定性的**(真机实测 Termux 在 AOSP 白名单里照样被冻结)。引导器 APK 的主屏有「后台运行权限」状态行,点它有按你手机品牌写好的路径。
+- vivo 样例:设置 → 电池 → 后台功耗管理 → 允许 Termux 后台高耗电(i 管家 → 应用管理里也有同一开关)。
+- 插着数据线时可以一条 ADB 直达 Termux 的应用信息页(电池设置就在里面):
+
+```sh
+adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.termux
+```
+
 ## 在 DeepSeek Harness 里也能用
 
 同一套想法还做成了 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(dsh,DeepSeek 的开源 Agent 框架)的插件:一个「学习」页签,课程、导师、黑板三栏,技能树解锁、BKT 掌握度、SM-2 复习都搬了过去,导入的课程由导师自己设计。一条命令安装:

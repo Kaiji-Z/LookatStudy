@@ -477,6 +477,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.load_failed": "模型列表加载失败",
     "model.manager.retry": "重试",
     "model.manager.empty": "没有匹配的 provider",
+    // 窄屏(<768)全屏两级导航:列表 → 详情
+    "model.manager.back": "返回",
+    "model.manager.group_presets": "预设",
+    "model.manager.model_unselected": "还没选模型",
 
     // —— v0.38 设置抽屉模型卡/看图状态卡 ——
     "settings.modelcard.manage": "管理模型",
@@ -518,7 +522,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // —— 设置页扩展(SettingsView 全量 i18n)——
     "settings.add_custom": "自定义",
     "settings.custom.label_ph": "名称",
-    "settings.custom.baseurl_ph": "Base URL(如 https://api.example.com/v1)",
+    "settings.custom.baseurl_ph": "Base URL(如 api.example.com/v1)",
     "settings.custom.model_ph": "模型 ID",
     "settings.custom.new": "新建自定义",
     "settings.custom.form_title_vision": "配置看图模型(自定义 provider)",
@@ -1429,6 +1433,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.load_failed": "The model list failed to load",
     "model.manager.retry": "Retry",
     "model.manager.empty": "No providers match",
+    // Narrow (<768) full-screen two-level navigation: list → detail
+    "model.manager.back": "Back",
+    "model.manager.group_presets": "Presets",
+    "model.manager.model_unselected": "No model selected",
 
     // —— v0.38 drawer model card / vision status card ——
     "settings.modelcard.manage": "Manage models",
@@ -1470,7 +1478,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // —— Settings page full i18n ——
     "settings.add_custom": "Custom",
     "settings.custom.label_ph": "Name",
-    "settings.custom.baseurl_ph": "Base URL (e.g. https://api.example.com/v1)",
+    "settings.custom.baseurl_ph": "Base URL (e.g. api.example.com/v1)",
     "settings.custom.model_ph": "Model ID",
     "settings.custom.new": "New custom",
     "settings.custom.form_title_vision": "Configure vision model (custom provider)",

@@ -1367,13 +1367,15 @@ const test = (name, fn) => {
     assert.ok(n >= 7, `接入 useEscapeKey 的弹层应有 7 处(抽屉 / 命令面板 / 灯箱 / Overlay / 模型管理 / Shimeji 导入 / 向导),实际 ${n}`);
   });
   test("T28 叠在设置抽屉上的另外三个弹层(模型管理 / Shimeji 导入 / 自制伴学向导)各自接 Esc,模型管理原来的手写监听拆掉", () => {
-    for (const [file, label] of [
-      ["components/ModelManagerModal.tsx", "模型管理"],
-      ["components/ShimejiImportDialog.tsx", "Shimeji 导入弹窗"],
-      ["components/companion/CompanionBotWizard.tsx", "自制伴学向导"],
+    // 模型管理的回调 2026-12-23 起是 handleEscape(窄屏逐级退:子页先回列表,根页才 onClose)——仍是 Esc 栈上的
+    // 同一层,「叠在抽屉上时先关弹窗」的语义不变;逐级语义由 verify-mobile-usability T8 守。
+    for (const [file, label, handler] of [
+      ["components/ModelManagerModal.tsx", "模型管理", "handleEscape"],
+      ["components/ShimejiImportDialog.tsx", "Shimeji 导入弹窗", "onClose"],
+      ["components/companion/CompanionBotWizard.tsx", "自制伴学向导", "onClose"],
     ]) {
       const src = code(join(RENDERER, file));
-      assert.ok(/useEscapeKey\(onClose,\s*true,\s*panelRef\)/.test(src), `${label}(${file})必须 useEscapeKey(onClose, true, panelRef)——否则叠在抽屉上时 Esc 归抽屉`);
+      assert.ok(new RegExp(`useEscapeKey\\(${handler},\\s*true,\\s*panelRef\\)`).test(src), `${label}(${file})必须 useEscapeKey(${handler}, true, panelRef)——否则叠在抽屉上时 Esc 归抽屉`);
     }
     const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
     // 两处都响应 = 一次 Esc 关两层;模型管理只留 useEscapeKey 这一处
@@ -1484,7 +1486,10 @@ const test = (name, fn) => {
     };
     classHas("components/Toast.tsx", /className="fixed z-\[var\(--z-floating\)\] flex flex-col items-center gap-2 pointer-events-none"/g, "Toast 容器");
     classHas("components/ConfirmCard.tsx", /confirm-card fixed z-\[var\(--z-modal\)\] w-\[220px\]/g, "ConfirmCard");
-    classHas("components/ModelManagerModal.tsx", /className="fixed inset-0 z-\[var\(--z-modal\)\] flex items-center justify-center bg-black\/50 p-4"/g, "模型管理弹窗", 3);
+    // 模型管理(2026-12-23 窄屏改版):遮罩类收成常量 OVERLAY_CLS(mobile-first 全屏,md: 起才回居中卡片),
+    // 三态(加载 / 失败 / 正常)各引用一次——钉常量定义里的 z 令牌 + 恰好 3 处引用
+    classHas("components/ModelManagerModal.tsx", /const OVERLAY_CLS = "fixed inset-0 z-\[var\(--z-modal\)\][^"]*"/g, "模型管理弹窗遮罩类常量");
+    classHas("components/ModelManagerModal.tsx", /className=\{OVERLAY_CLS\}/g, "模型管理弹窗三态引用", 3);
     classHas("components/AttachmentView.tsx", /className="fixed inset-0 z-\[var\(--z-fullscreen\)\] bg-black\/80/g, "附件灯箱");
     classHas("App.tsx", /className="fixed inset-0 z-\[var\(--z-drawer\)\] flex justify-end" data-testid="settings-drawer"/g, "设置抽屉");
     classHas("App.tsx", /className="fixed inset-0 z-\[var\(--z-drawer\)\] flex justify-end" data-testid="review-drawer"/g, "复习抽屉");

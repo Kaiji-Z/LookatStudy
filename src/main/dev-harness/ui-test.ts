@@ -6567,6 +6567,300 @@ export async function runUiTest(screenshot = false, projectRoot: string): Promis
     });
   }
 
+  // mobile-usability(2026-12-23):窄屏模型管理。改前实测(390×844,Playwright 对 serve):服务商列表是横向
+  // 滚动条——总滚动宽 7090px≈19 屏、每个按钮 350px=整行宽,一屏只看得见 1 家;「新建自定义」在第 18 屏外;
+  // 详情被挤到下方 356px 里还要内部滚动。修复 = 窄屏(<768,沿用 md 断点)全屏页 + 列表→详情两级导航,
+  // 桌面双栏不动。这里压到 420×800(与上面抽屉块同宽)量五件事,测完还原 1280:
+  // ① 列表页:面板=视口、纵向滚动零横溢、可见行 ≥8、行高 ≥44、新建按钮滚到底可达
+  // ② 详情页:字段撑满所在行(行是纵向)且 ≥44px、返回钮在场、底下的列表层 inert(Tab 摸不到被盖住的行)
+  // ③ 逐级退:返回 → 列表滚动位置保持 + 焦点回原行;列表页 Esc → 关窗(抽屉不动)+ 焦点回抽屉模型卡
+  // ④ 键盘场景(420×500):API Key 输入框完整在视口内;Esc 两次 = 退一级 + 关窗
+  // ⑤ 还原 1280×800:桌面双栏矩形 == 改前基线(MM_DESKTOP_BASELINE 录自未改代码、同机同窗口)
+  {
+    const mmq = (body: string, ms = 30_000): Promise<any> =>
+      jsTimeout(
+        win.webContents,
+        `(async function() {
+          var sleep = function(ms2) { return new Promise(function(r){ setTimeout(r, ms2); }); };
+          var q = function(s) { return document.querySelector(s); };
+          var rect = function(el) {
+            if (!el) return null;
+            var b = el.getBoundingClientRect();
+            return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
+          };
+          var fillsViewport = function(el) {
+            if (!el) return false;
+            var b = el.getBoundingClientRect();
+            return Math.abs(b.left) <= 1 && Math.abs(b.top) <= 1 && Math.abs(b.right - window.innerWidth) <= 1 && Math.abs(b.bottom - window.innerHeight) <= 1;
+          };
+          var openManager = async function() {
+            q('[data-testid="header-settings"]').click();
+            for (var i = 0; i < 30; i++) { await sleep(150); if (q('[data-testid="model-card-manage"]')) break; }
+            await sleep(300);
+            var card = q('[data-testid="model-card-manage"]');
+            card.focus();
+            card.click();
+            for (var j = 0; j < 40; j++) { await sleep(150); if (q('[data-testid="model-manager-list"]')) break; }
+            await sleep(900);  // 懒 chunk + 五路 IPC + key 标志
+          };
+          var closeAll = async function() {
+            var mc = q('[data-testid="model-manager-close"]'); if (mc) mc.click();
+            await sleep(300);
+            var sc = q('[data-testid="settings-close"]'); if (sc) sc.click();
+            await sleep(300);
+          };
+          var out = {};
+          try {
+            ${body}
+          } catch (e) { out.error = String(e); }
+          return out;
+        })()`,
+        ms,
+      ).catch(() => null);
+    // 改前基线:录自未改代码(2026-12-23,同一台机器、同一 ui-test 窗口 1280×800 → 视口 1280×774,
+    // 点开第一家预设 mm-provider-glm 之后量)——桌面双栏「零变化」的对照。改了桌面几何就会在这里变红;
+    // 确属有意的桌面改动才改这张表,并在提交说明里写清前后读数。
+    const MM_DESKTOP_BASELINE = {
+      panel: { x: 200, y: 54, w: 880, h: 666 },
+      closeBtn: { x: 1029, y: 67, w: 34, h: 34 },
+      header: { x: 200, y: 54, w: 880, h: 61 },
+      search: { x: 209, y: 123, w: 237, h: 36 },
+      listClientW: 246,
+      addCustom: { x: 209, y: 1045, w: 229, h: 40 },
+      detail: { x: 455, y: 115, w: 625, h: 605 },
+      keyInput: { x: 472, y: 260, w: 536, h: 37 },
+      modelSelect: { x: 472, y: 338, w: 436, h: 36 },
+      testBtn: { x: 917, y: 339, w: 82, h: 34 },
+    } as Record<string, any>;
+    let r1: any = null;
+    let r2: any = null;
+    let r3: any = null;
+    let r4: any = null;
+    let r5: any = null;
+    try {
+      win.focus();
+      win.webContents.focus();
+      // 前面的块可能留着开着的抽屉/弹窗:先收干净
+      await mmq(`var sc0 = q('[data-testid="settings-close"]'); if (sc0) sc0.click(); await sleep(300);`, 10_000);
+      await resizeViewport(win, 420, 800);
+      await new Promise((r) => setTimeout(r, 500));
+
+      // ① 列表页
+      r1 = await mmq(`
+        out.step = "list";
+        await openManager();
+        out.viewport = { w: window.innerWidth, h: window.innerHeight };
+        var panel = q('[data-testid="model-manager-modal"] [role="dialog"]');
+        out.panelFills = fillsViewport(panel);
+        out.scrollerIsNarrow = !!q('[data-testid="mm-narrow-scroll"]');
+        var scroller = q('[data-testid="mm-narrow-scroll"]') || (panel && panel.querySelector(".overflow-y-auto")) || panel;
+        var sr = scroller.getBoundingClientRect();
+        var list = q('[data-testid="model-manager-list"]');
+        out.listPresent = !!list;
+        if (list) {
+          var inView = function(b) { var r = b.getBoundingClientRect(); return r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1 && r.left >= sr.left - 1 && r.right <= sr.right + 1; };
+          out.listFlexDir = getComputedStyle(list).flexDirection;
+          var rows = Array.prototype.slice.call(list.querySelectorAll('[data-testid^="mm-provider-"]'));
+          out.rowCount = rows.length;
+          out.rowsFullyVisible = rows.filter(inView).length;
+          out.minRowH = rows.length ? Math.min.apply(null, rows.map(function(b) { return b.getBoundingClientRect().height; })) : 0;
+          var lcs = getComputedStyle(list);
+          var contentW = list.clientWidth - parseFloat(lcs.paddingLeft) - parseFloat(lcs.paddingRight);
+          out.listContentW = Math.round(contentW);
+          out.rowWidthEqualsContent = rows.length > 0 && Math.abs(rows[0].getBoundingClientRect().width - contentW) <= 1;
+          out.scrollerScrollW = scroller.scrollWidth;
+          out.scrollerClientW = scroller.clientWidth;
+          out.docScrollW = document.documentElement.scrollWidth;
+          out.detailInList = !!q('[data-testid="model-manager-detail"]');
+          out.activeCard = !!q('[data-testid="mm-active-card"]');
+          out.backInList = !!q('[data-testid="mm-narrow-back"]');
+          scroller.scrollTop = scroller.scrollHeight;
+          await sleep(150);
+          out.addCustomReachable = inView(q('[data-testid="mm-add-custom"]'));
+          scroller.scrollTop = Math.min(160, scroller.scrollHeight - scroller.clientHeight);
+          await sleep(150);
+          out.scrollTopBefore = Math.round(scroller.scrollTop);
+          out.scrollerScrollable = scroller.scrollHeight > scroller.clientHeight + 1;
+        }
+      `);
+
+      // ② 详情页:点一个此刻完全可见的行
+      r2 = await mmq(`
+        out.step = "detail";
+        var scroller = q('[data-testid="mm-narrow-scroll"]');
+        var sr = scroller.getBoundingClientRect();
+        var list = q('[data-testid="model-manager-list"]');
+        // 只点预设行(自定义行的字段 testid 不同);被吸顶搜索条盖住的行不算「可见」
+        var rows = Array.prototype.slice.call(list.querySelectorAll('[data-testid^="mm-provider-"]')).filter(function(b) {
+          return b.getAttribute("data-testid").indexOf("mm-provider-custom-") !== 0;
+        });
+        var sticky = q('[data-testid="model-manager-search"]');
+        var topLimit = sticky ? sticky.getBoundingClientRect().bottom : sr.top;
+        var target = null;
+        for (var k = 0; k < rows.length; k++) {
+          var r = rows[k].getBoundingClientRect();
+          if (r.top >= topLimit - 1 && r.bottom <= sr.bottom + 1) { target = rows[k]; break; }
+        }
+        if (!target) target = rows[0];
+        out.clickedTestId = target.getAttribute("data-testid");
+        target.focus();
+        target.click();
+        for (var m = 0; m < 30; m++) { await sleep(150); if (q('[data-testid="mm-narrow-back"]')) break; }
+        await sleep(600);  // 进场转场
+        var panel = q('[data-testid="model-manager-modal"] [role="dialog"]');
+        out.panelFills = fillsViewport(panel);
+        out.backPresent = !!q('[data-testid="mm-narrow-back"]');
+        var backRect = rect(q('[data-testid="mm-narrow-back"]'));
+        out.backH = backRect ? backRect.h : 0;
+        var listEl = q('[data-testid="model-manager-list"]');
+        out.listUnderneathInert = !!listEl && !!listEl.closest("[inert]");
+        var wrap = q('[data-testid="model-manager-detail"]');
+        out.detailPresent = !!wrap;
+        if (wrap) {
+          var wcs = getComputedStyle(wrap);
+          out.detailContentW = Math.round(wrap.clientWidth - parseFloat(wcs.paddingLeft) - parseFloat(wcs.paddingRight));
+          // 「全宽」口径:字段宽 == 它所在行容器的内宽,且该行是纵向(没有被挤在别的控件旁边)
+          var fw = function(sel) {
+            var el = q(sel);
+            if (!el) return null;
+            var b = el.getBoundingClientRect();
+            var row = el.parentElement;
+            var rcs = getComputedStyle(row);
+            var rowW = row.clientWidth - parseFloat(rcs.paddingLeft) - parseFloat(rcs.paddingRight);
+            return { w: Math.round(b.width), h: Math.round(b.height), full: Math.abs(b.width - rowW) <= 1, rowDir: rcs.flexDirection, h44: b.height >= 44 };
+          };
+          out.keyInput = fw('[data-testid="mm-key-input"]');
+          out.modelSelect = fw('[data-testid="mm-model-select"]');
+          out.testBtn = fw('[data-testid="mm-test-btn"]');
+        }
+      `);
+
+      // ③ 逐级退:返回 → 列表;Esc → 关窗
+      r3 = await mmq(`
+        out.step = "back";
+        q('[data-testid="mm-narrow-back"]').click();
+        await sleep(500);
+        out.backGone = !q('[data-testid="mm-narrow-back"]');
+        var scroller = q('[data-testid="mm-narrow-scroll"]');
+        out.scrollTopAfter = scroller ? Math.round(scroller.scrollTop) : -1;
+        out.focusAfterBack = document.activeElement ? (document.activeElement.getAttribute("data-testid") || document.activeElement.tagName) : null;
+        out.step = "esc";
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await sleep(400);
+        out.modalClosedByEsc = !q('[data-testid="model-manager-modal"]');
+        out.drawerStillOpen = !!q('[data-testid="settings-drawer"]');
+        out.focusAfterClose = document.activeElement ? (document.activeElement.getAttribute("data-testid") || document.activeElement.tagName) : null;
+      `);
+      await mmq(`await closeAll();`, 10_000);
+
+      // ④ 键盘场景:可视高度压到 500(模拟软键盘占掉下半屏),聚焦 API Key 输入框
+      await resizeViewport(win, 420, 500);
+      await new Promise((r) => setTimeout(r, 500));
+      r4 = await mmq(`
+        out.step = "keyboard";
+        out.viewport = { w: window.innerWidth, h: window.innerHeight };
+        await openManager();
+        var scroller = q('[data-testid="mm-narrow-scroll"]');
+        var first = q('[data-testid="model-manager-list"] [data-testid^="mm-provider-"]:not([data-testid^="mm-provider-custom-"])');
+        first.click();
+        for (var m = 0; m < 30; m++) { await sleep(150); if (q('[data-testid="mm-narrow-back"]')) break; }
+        await sleep(600);
+        out.panelFills = fillsViewport(q('[data-testid="model-manager-modal"] [role="dialog"]'));
+        var input = q('[data-testid="mm-key-input"]');
+        input.focus();
+        await sleep(300);
+        var r = input.getBoundingClientRect();
+        var head = q('[data-testid="mm-narrow-back"]');
+        var hb = head ? head.getBoundingClientRect() : { bottom: 0 };
+        out.headerBottom = Math.round(hb.bottom);
+        out.inputRect = rect(input);
+        out.inputInsideViewport = r.height > 0 && r.top >= Math.floor(hb.bottom) - 1 && r.bottom <= window.innerHeight + 1;
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await sleep(400);
+        out.escBackToList = !q('[data-testid="mm-narrow-back"]') && !!q('[data-testid="model-manager-modal"]');
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await sleep(400);
+        out.closed = !q('[data-testid="model-manager-modal"]');
+        await closeAll();
+      `);
+
+      // ⑤ 桌面对照
+      await resizeViewport(win, 1280, 800);
+      await new Promise((r) => setTimeout(r, 500));
+      r5 = await mmq(`
+        out.step = "desktop";
+        await openManager();
+        out.viewport = { w: window.innerWidth, h: window.innerHeight };
+        // 点开第一家预设:详情字段(Key 输入 / 模型选择 / 测试钮)才有读数
+        var row = q('[data-testid="model-manager-list"] [data-testid^="mm-provider-"]:not([data-testid^="mm-provider-custom-"])');
+        out.clickedTestId = row ? row.getAttribute("data-testid") : null;
+        row.click();
+        await sleep(400);
+        out.panel = rect(q('[data-testid="model-manager-modal"] [role="dialog"]'));
+        var closeBtn = q('[data-testid="model-manager-close"]');
+        out.closeBtn = rect(closeBtn);
+        out.header = rect(closeBtn ? closeBtn.parentElement : null);
+        var search = q('[data-testid="model-manager-search"]');
+        out.search = rect(search);
+        var list = q('[data-testid="model-manager-list"]');
+        out.listClientW = list ? list.clientWidth : -1;
+        out.listFlexDir = list ? getComputedStyle(list).flexDirection : null;
+        out.addCustom = rect(q('[data-testid="mm-add-custom"]'));
+        out.detail = rect(q('[data-testid="model-manager-detail"]'));
+        out.keyInput = rect(q('[data-testid="mm-key-input"]'));
+        out.modelSelect = rect(q('[data-testid="mm-model-select"]'));
+        out.testBtn = rect(q('[data-testid="mm-test-btn"]'));
+        out.twoPane = !!list && !!q('[data-testid="model-manager-detail"]');
+        out.narrowBack = !!q('[data-testid="mm-narrow-back"]');
+        await closeAll();
+      `);
+    } catch (e) {
+      r1 = { error: String(e), ...(r1 ?? {}) };
+    } finally {
+      await resizeViewport(win, 1280, 800).catch(() => {});
+      await mmq(`await closeAll();`, 10_000);
+    }
+    const noErr = (r: any) => !!r && r.error === undefined;
+    const fieldOk = (f: any) => !!f && f.full === true && f.rowDir === "column" && f.h44 === true;
+    const sameRect = (x: any, y: any) => !!x && !!y && ["x", "y", "w", "h"].every((k) => Math.abs(x[k] - y[k]) <= 1);
+    results.push({
+      name: "mobile-usability: model manager narrow list is a full-screen vertical list",
+      ok: noErr(r1) && r1.panelFills === true && r1.listPresent === true && r1.scrollerIsNarrow === true
+        && r1.listFlexDir === "column" && r1.scrollerScrollW <= r1.scrollerClientW + 1 && r1.docScrollW <= r1.viewport.w + 1
+        && r1.rowsFullyVisible >= 8 && r1.minRowH >= 44 && r1.rowWidthEqualsContent === true
+        && r1.detailInList === false && r1.activeCard === true && r1.backInList === false && r1.addCustomReachable === true,
+      detail: r1,
+    });
+    results.push({
+      name: "mobile-usability: model manager narrow detail is full-screen with full-width 44px fields",
+      ok: noErr(r2) && r2.panelFills === true && r2.backPresent === true && r2.backH >= 44 && r2.listUnderneathInert === true
+        && r2.detailPresent === true && fieldOk(r2.keyInput) && fieldOk(r2.modelSelect) && fieldOk(r2.testBtn),
+      detail: r2,
+    });
+    results.push({
+      name: "mobile-usability: model manager back returns to the list with scroll and focus restored; Esc closes one level at a time",
+      ok: noErr(r3) && r3.backGone === true && r3.focusAfterBack === r2.clickedTestId && r1.scrollerScrollable === true
+        && Math.abs(r3.scrollTopAfter - r1.scrollTopBefore) <= 1
+        && r3.modalClosedByEsc === true && r3.drawerStillOpen === true && r3.focusAfterClose === "model-card-manage",
+      detail: { ...r3, clickedTestId: r2 ? r2.clickedTestId : null, scrollTopBefore: r1 ? r1.scrollTopBefore : null },
+    });
+    results.push({
+      name: "mobile-usability: model manager API key input stays fully visible with the keyboard up (420x500)",
+      ok: noErr(r4) && r4.panelFills === true && r4.inputInsideViewport === true && r4.escBackToList === true && r4.closed === true,
+      detail: r4,
+    });
+    results.push({
+      name: "mobile-usability: model manager desktop two-pane geometry is unchanged at 1280",
+      ok: noErr(r5) && MM_DESKTOP_BASELINE !== null && r5.twoPane === true && r5.narrowBack === false && r5.listFlexDir === "column"
+        && sameRect(r5.panel, MM_DESKTOP_BASELINE.panel) && r5.listClientW === MM_DESKTOP_BASELINE.listClientW
+        && sameRect(r5.detail, MM_DESKTOP_BASELINE.detail) && sameRect(r5.keyInput, MM_DESKTOP_BASELINE.keyInput)
+        && sameRect(r5.modelSelect, MM_DESKTOP_BASELINE.modelSelect) && sameRect(r5.testBtn, MM_DESKTOP_BASELINE.testBtn)
+        && sameRect(r5.addCustom, MM_DESKTOP_BASELINE.addCustom) && sameRect(r5.search, MM_DESKTOP_BASELINE.search)
+        && sameRect(r5.closeBtn, MM_DESKTOP_BASELINE.closeBtn) && sameRect(r5.header, MM_DESKTOP_BASELINE.header),
+      detail: { actual: r5, baseline: MM_DESKTOP_BASELINE },
+    });
+  }
+
   const allOk = results.every((r) => r.ok);
   const report = { overall: allOk, results, timestamp: new Date().toISOString() };
   writeFileSync(join(process.cwd(), ".ui-test-result.json"), JSON.stringify(report, null, 2));

@@ -89,6 +89,12 @@ export default {
           from: { opacity: "0", transform: "translateX(8px)" },
           to: { opacity: "1", transform: "translateX(0)" },
         },
+        // 窄屏全屏子页进场(模型管理 列表→详情,2026-12-23):从右侧 28px 滑入——比 tab-slide 的 8px 更像
+        // 「进了下一级」。调用点一律带 motion-safe: 前缀,reduce-motion 下不播。
+        "page-enter": {
+          from: { opacity: "0", transform: "translateX(28px)" },
+          to: { opacity: "1", transform: "translateX(0)" },
+        },
         "panel-collapse": {
           from: { opacity: "0", transform: "scaleY(0.96)" },
           to: { opacity: "1", transform: "scaleY(1)" },
@@ -120,6 +126,7 @@ export default {
         "typing-dot": "typing-dot 1.2s ease-in-out infinite",
         "bubble-pulse": "bubble-pulse 2.4s ease-in-out infinite",
         "tab-slide": "tab-slide 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "page-enter": "page-enter 240ms cubic-bezier(0.16, 1, 0.3, 1)",
         "panel-collapse": "panel-collapse 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "artifact-render": "artifact-render 220ms cubic-bezier(0.34, 1.2, 0.64, 1)",
         "answer-correct": "answer-correct 350ms cubic-bezier(0.34, 1.56, 0.64, 1)",

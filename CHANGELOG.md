@@ -14,6 +14,18 @@ Entry conventions for contributors:
   build glue or refactor internals can be folded into a single "internal" line.
 - Reference the issue or design doc when relevant: `(see dev-docs/DESIGN-PLAN-v0.2.md)`.
 
+## [Unreleased]
+
+### Fixed
+
+- **窄屏(手机)上的「模型管理」窗口重做成全屏两级导航**(2026-12-23,作者在 360 宽的安卓 Chrome 上实测不可用):改前服务商列表是横向滚动条——总滚动宽 7090px≈19 屏、每个按钮 350px=整行宽,一屏只看得见 1 家,「新建自定义」在第 18 屏外;详情被挤到下方 356px 里还要内部滚动,键盘弹出后只剩 269px。病根 = 列表容器 `flex-row + overflow-x-auto` 配上带 `w-full shrink-0` 的行按钮。
+  - **<768px(与 Tailwind `md` 断点同界)= 全屏页 + 列表 → 详情两级导航**:列表页 = 「正在使用」状态卡(点 = 进它的详情,新用户一眼知道该去哪填 key)+ 吸顶搜索 + 预设 / 自定义纵向列表(48px 行、状态点、使用中勾、「已配 key」行尾小字)+ 新建自定义;详情页 = `‹` 返回头 + Key / 模型两张卡片(输入、下拉、测试钮全宽 44px);新建自定义是独立全屏子页,保存后落到该服务商详情。
+  - **逐级退**:Esc / 返回钮 / **安卓系统返回键**(web 模式接 `history.pushState` 守卫,Electron 零行为变化)都是「子页 → 列表 → 关窗」,不再一下关两层;返回后滚动位置与焦点落回原行;子页在场时底下的列表层 `inert`。
+  - **桌面(≥768)双栏一行没动**:窄屏专属类不带前缀、桌面类一律带 `md:` 前缀还原;ui-test 拿改前录下的 1280 宽读数(弹窗 / 头部 / 搜索 / 列表 / Key 输入 / 模型选择 / 测试钮 / 新建钮)逐项对照。
+  - **看图 tab 与「新建自定义」表单**在窄屏纵向堆叠(此前「名称+协议」「模型+密钥」并排,占位符被邻列挤到截断);设置抽屉里的语音自定义表单同样受益。
+  - 子页进场转场走新动效令牌 `page-enter`(240ms,自右 28px 滑入),调用点带 `motion-safe:`,reduce-motion 下不播。
+  - 守卫:新套件 `verify-mobile-usability`(13 条:导航状态机 / 返回键守卫纯函数直测 + 源级接线)+ ui-test 五条真 GUI 断言(窄屏列表 / 详情 / 逐级退 / 键盘场景 / 桌面基线对照);`verify:core` 134 → 135 套。
+
 ## [v0.45.0] - 2026-12-20
 
 ### Added

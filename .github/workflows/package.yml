@@ -51,12 +51,16 @@ jobs:
             eb_args: "--win --arm64"
             artifact_name: "LookatStudy Setup ${version}-arm64.${ext}"
             extra_natives: "@napi-rs/canvas=@napi-rs/canvas-win32-arm64-msvc"
-          - os: macos-latest
+          # mac 腿钉 macos-15 而非 latest:v0.46.0 发版日(2026-12-23)macos-latest 舰队上
+          # 每个 mac job 都在整 15 分钟、零步骤、无日志 blob 处被静默 cancel(连续三跑同型,
+          # 12-20 同代码 run74 全绿;与 10 月 linux rpm 4.20 滚动翻车同型的镜像滚动故障,
+          # 药方一致=钉已知良好版本)。
+          - os: macos-15
             artifact: macos-arm64
             eb_args: "--mac --arm64"
             artifact_name: ""
             extra_natives: ""
-          - os: macos-latest
+          - os: macos-15
             artifact: macos-x64
             eb_args: "--mac --x64"
             artifact_name: ""

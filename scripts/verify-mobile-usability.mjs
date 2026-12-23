@@ -22,6 +22,11 @@
  *   T11 自定义 provider 表单窄屏纵向堆叠(flex-col md:flex-row)+ 输入控件全宽 44px
  *   T12 i18n 双语键(新增文案 zh-CN / en 各一条)
  *   T13 真 GUI 断言在场(ui-test.ts 的 mobile-usability 五条)+ 本套件自注册进 verify:core
+ *   —— 批次 A-web(serve 看门狗 + 服务健康横幅;2026-12-23)——
+ *   T14 serve-health 纯函数:健康状态机 + 探活超时 3.5s / 前台轮询 20s / 退避 2s→15s
+ *   T15 android-bg-guide 品牌表:≥5 品牌(vivo 必须在列,点私有「后台高耗电」开关)+ 通用兜底 + UA 检测
+ *   T16 api-web 看门狗接线:settings:has 探活 / visibilitychange·online·失败触发 / 退避重连 / 健康事件
+ *   T17 ServiceHealthBanner:isWebRuntime 把门、重试/指引/唤醒三出口、i18n 双语、永不碰 key/token
  *
  * 跑法: npx tsx scripts/verify-mobile-usability.mjs (也被 verify:core 调用;tsx 是为了直测
  *       modal-nav / modal-history 两个纯函数模块)
@@ -116,6 +121,8 @@ function tagOf(src, testidAttr) {
 const load = (rel) => import(new URL(`../src/renderer/lib/${rel}`, import.meta.url).href).catch(() => null);
 const nav = await load("modal-nav.ts");
 const hist = await load("modal-history.ts");
+const sh = await load("serve-health.ts");
+const guide = await load("android-bg-guide.ts");
 
 const mm = code(join(RENDERER, "components/ModelManagerModal.tsx"));
 const cpf = code(join(RENDERER, "components/CustomProviderForm.tsx"));
@@ -324,6 +331,109 @@ test("T13 真 GUI 断言在场(ui-test.ts 的 mobile-usability 五条)+ 本套�
   }
   const pkg = JSON.parse(read(join(ROOT, "package.json")));
   assert.ok(pkg.scripts["verify:core"].includes("tsx scripts/verify-mobile-usability.mjs"), "verify:core 链里没有本套件");
+});
+
+/* ═════════════════ 批次 A-web(2026-12-23):serve 看门狗 + 服务健康横幅 ═════════════════
+ * 起因:Termux 被系统后台冻结时(作者真机复现),产品零解释——WS 只连不答时 invoke 静默挂 300s、
+ * 断线只单发重连一次(注释写「指数退避」实现没有),用户只看到「点了没反应」。 */
+
+/* ───────────────────────── T14 ───────────────────────── */
+test("T14 serve-health 纯函数:健康状态机 + 探活超时/轮询/退避常量", () => {
+  assert.ok(sh, "lib/serve-health.ts 不存在(看门狗状态机)");
+  assert.equal(sh.PROBE_TIMEOUT_MS, 3500, "探活超时必须 3.5s(用户点完就该有反馈,不该等 invoke 的 300s)");
+  assert.equal(sh.PROBE_INTERVAL_MS, 20000, "前台定时探活必须 20s(冻结是静默的,靠轮询发现)");
+  // 退避序列:首次 2s,翻倍,封顶 15s(替换旧「单发 2s 重连一次」)
+  assert.deepEqual([null, 2000, 4000, 8000, 15000, 15000].map((p) => sh.nextBackoffMs(p)), [2000, 4000, 8000, 15000, 15000, 15000], "退避必须是 2s→4s→8s→15s 封顶");
+  // 状态机:初始 ok;probe_fail → down(退避起步);连续 fail 退避翻倍;probe_ok → 恢复 + 退避清零
+  let s = sh.initialHealthState();
+  assert.equal(s.health, "ok");
+  assert.equal(s.backoffMs, null);
+  s = sh.reduceHealth(s, { type: "probe_fail" });
+  assert.equal(s.health, "down");
+  assert.equal(s.backoffMs, 2000);
+  s = sh.reduceHealth(s, { type: "probe_fail" });
+  assert.equal(s.health, "down");
+  assert.equal(s.backoffMs, 4000);
+  s = sh.reduceHealth(s, { type: "probe_ok" });
+  assert.equal(s.health, "ok", "probe_ok 必须恢复 ok");
+  assert.equal(s.backoffMs, null, "恢复后退避必须清零(下次故障从 2s 重新起步)");
+  // reset(WS 重新拨通)同样恢复
+  s = sh.reduceHealth(sh.reduceHealth(sh.initialHealthState(), { type: "probe_fail" }), { type: "reset" });
+  assert.equal(s.health, "ok");
+  assert.equal(s.backoffMs, null);
+});
+
+/* ───────────────────────── T15 ───────────────────────── */
+test("T15 android-bg-guide 品牌表:≥5 品牌 + 通用兜底,vivo 在列;每品牌 zh/en 步骤非空;UA 检测", () => {
+  assert.ok(guide, "lib/android-bg-guide.ts 不存在(品牌指引表)");
+  const brands = guide.BG_GUIDE_BRANDS;
+  assert.ok(Array.isArray(brands) && brands.length >= 5, "品牌表至少 5 家(实测冻结发生在 OEM 私有后台管理,AOSP 白名单不够)");
+  for (const b of brands) {
+    assert.ok(b.id && b.label, `品牌缺 id/label: ${JSON.stringify(b.id)}`);
+    assert.ok(Array.isArray(b.stepsZh) && b.stepsZh.length >= 2, `品牌 ${b.id} 的中文步骤必须 ≥2 条`);
+    assert.ok(Array.isArray(b.stepsEn) && b.stepsEn.length >= 2, `品牌 ${b.id} 的英文步骤必须 ≥2 条`);
+    for (const s of [...b.stepsZh, ...b.stepsEn]) assert.ok(typeof s === "string" && s.length >= 6, `品牌 ${b.id} 有空步骤`);
+  }
+  // vivo 必须在列且步骤点到私有开关(AOSP 的忽略电池优化真机实测拦不住冻结)
+  const vivo = brands.find((b) => b.id === "vivo");
+  assert.ok(vivo, "vivo 必须在品牌表里(作者的机器,实测后台耗电开关才是决定性的)");
+  assert.ok(/后台耗电|后台高耗电/.test(vivo.stepsZh.join(";")), "vivo 中文步骤必须提到「后台高耗电」开关");
+  assert.ok(/battery|power/i.test(vivo.stepsEn.join(";")), "vivo 英文步骤必须提到 battery/power");
+  // UA 检测:各品牌命中 + 未知 UA 落通用
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (Linux; Android 11; V2068A) AppleWebKit/537.36").id, "vivo", "vivo UA(V2068A)必须命中 vivo");
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (Linux; Android 12; PGT-AL10) AppleWebKit/537.36").id, "huawei", "huawei UA 必须命中 huawei");
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (Linux; Android 13; 2201123G) AppleWebKit/537.36").id, "xiaomi", "小米 UA 必须命中 xiaomi");
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (Linux; Android 13; PJE110) AppleWebKit/537.36").id, "oppo", "OPPO/realme UA 必须命中 oppo");
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36").id, "samsung", "三星 UA(SM-)必须命中 samsung");
+  assert.equal(guide.detectBgGuideBrand("Mozilla/5.0 (X11; Linux) Gecko").id, "generic", "未知 UA 必须落通用指引");
+  assert.ok(guide.openTermuxIntent.length > 10 && /intent:/i.test(guide.openTermuxIntent), "必须提供唤醒 Termux 的 intent:// 链接");
+});
+
+/* ───────────────────────── T16 ───────────────────────── */
+test("T16 api-web 看门狗接线:探活通道/触发时机/退避重连/健康事件,Electron 零成本", () => {
+  const aw = code(join(RENDERER, "lib/api-web.ts"));
+  assert.ok(aw.includes('"settings:has"'), "探活必须走轻量通道 settings:has(现成、无副作用)");
+  assert.ok(/visibilitychange/.test(aw), "必须监听 visibilitychange(回到前台时探活——冻结多发生在切走之后)");
+  assert.ok(/addEventListener\("online"/.test(aw), "必须监听 online(网络恢复时探活)");
+  // 重连/重探的节奏必须来自 serve-health 状态机(reduceHealth 算出 backoffMs、传输层消费它),
+  // 不许本地写死秒数(红证时原写法要求 api-web 直调 nextBackoffMs——实现是状态机内算,契约以状态机为准)
+  assert.ok(/reduceHealth\(/.test(aw), "必须走 reduceHealth 状态机(不许散装布尔)");
+  assert.ok(/backoffMs/.test(aw), "重探节奏必须消费状态机的 backoffMs(不许本地另造退避)");
+  assert.ok(/lookatstudy-serve-health/.test(aw), "必须广播 lookatstudy-serve-health 事件(横幅的唯一数据源)");
+  // 横幅的「重试」不许直接调 invoke(它 300s 才超时):发事件让传输层跑 3.5s 有界探活。
+  // 守卫认「监听接线」而非字符串本体(变异闭环抓过:只查字符串时,常量定义还在、监听被删也能过)
+  assert.ok(/addEventListener\(SERVE_PROBE_EVENT/.test(aw), "必须监听 lookatstudy-serve-probe 事件(横幅重试 = 请求一次有界探活)");
+  // 看门狗必须真的上膛:installWebApi 里要调用 startPolling(变异闭环抓过:只查类方法在,装调用被删也能过)
+  assert.ok((aw.match(/startPolling\(/g) ?? []).length >= 2, "startPolling 必须有定义 + installWebApi 里的实调用(否则看门狗永远不启动)");
+  assert.ok(/PROBE_INTERVAL_MS/.test(aw) && /PROBE_TIMEOUT_MS/.test(aw), "必须引用 serve-health 的探活常量(不许本地另造数字)");
+  // 旧的「只重连一次」必须消失(close 里固定 2000ms 单发)
+  assert.ok(!/setTimeout\(\(\) => void this\.connect\(\)\.catch\(\(\) => \{\}\), 2000\)/.test(aw), "旧的单发 2s 重连必须被退避调度替换");
+  // 动态 import:看门狗模块不得静态进桌面执行路径(serve-health 可以,它零依赖;api-web 本身只在 web 模式加载)
+  assert.ok(!/from "\.\/ServiceHealthBanner/.test(aw), "api-web 不得静态 import 横幅组件(横幅归 App 挂)");
+});
+
+/* ───────────────────────── T17 ───────────────────────── */
+test("T17 ServiceHealthBanner:只在 web 运行时挂载;重试/品牌指引/唤醒三出口;i18n 双语", () => {
+  const bannerPath = join(RENDERER, "components/ServiceHealthBanner.tsx");
+  let banner = "";
+  assert.doesNotThrow(() => { banner = code(bannerPath); }, "components/ServiceHealthBanner.tsx 不存在(服务健康横幅)");
+  const app = code(join(ROOT, "src/renderer/App.tsx"));
+  assert.ok(app.includes("ServiceHealthBanner"), "App 必须挂 ServiceHealthBanner");
+  // 挂载点必须被 isWebRuntime 把门(Electron 桌面永不出横幅)
+  assert.ok(/isWebRuntime\(\)/.test(app), "App 里的横幅挂载必须 isWebRuntime() 把门");
+  // 守卫认「监听接线」而非字符串本体(变异闭环抓过:常量定义还在、监听被删也能过)
+  assert.ok(/addEventListener\(HEALTH_EVENT/.test(banner), "横幅必须监听 lookatstudy-serve-health 事件");
+  assert.ok(/detectBgGuideBrand/.test(banner), "横幅必须用 detectBgGuideBrand 预选品牌");
+  assert.ok(/data-testid="serve-health-retry"/.test(banner), "缺重试钮 testid serve-health-retry");
+  assert.ok(/data-testid="serve-health-guide"/.test(banner), "缺指引入口 testid serve-health-guide");
+  assert.ok(/openTermuxIntent/.test(banner), "横幅必须有「唤醒 Termux」出口(intent://)");
+  // 密钥红线:横幅永远不该碰 token/key
+  assert.ok(!/api[_-]?key|token/i.test(banner.replace(/lookatstudy-serve-health/g, "")), "横幅源码不得出现 key/token 字样(红线)");
+  const i18nSrc = read(join(RENDERER, "lib/i18n.ts"));
+  for (const k of ["serve.down_title", "serve.wake_termux", "serve.fix_guide", "serve.retry"]) {
+    const n = (i18nSrc.match(new RegExp(k.replace(/\./g, "\\.") + '":', "g")) ?? []).length;
+    assert.equal(n, 2, `i18n 键 ${k} 应恰有 zh-CN / en 两条,实际 ${n}`);
+  }
 });
 
 console.log(`\n${passed === total ? "ALL PASS" : "FAILED"}: ${passed}/${total}`);

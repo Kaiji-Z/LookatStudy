@@ -39,6 +39,8 @@ import { ThreadSwitcher } from "./components/ThreadSwitcher.js";
 import { reviewRoundStateFromParts, REVIEW_KICKOFF_MARKER } from "@shared/review-session";
 import { useLang, useLangValue } from "./lib/i18n.js";
 import { useWindowTier } from "./lib/useWindowTier.js";
+import { isWebRuntime } from "./lib/web-runtime.js";
+import { ServiceHealthBanner } from "./components/ServiceHealthBanner.js";
 import { t2SideFromT3, swipeTarget, type T2Side, type T3Pane } from "./lib/paneTiers.js";
 import {
   DEFAULT_MID_CSS,
@@ -1086,6 +1088,8 @@ export default function App() {
 
   return (
     <div className="h-[var(--app-height,100vh)] flex flex-col bg-surface-1 text-neutral-900 dark:text-neutral-100 overflow-hidden">
+      {/* 手机 web 模式的服务健康横幅(看门狗判 down 才出现;Electron 永不挂) */}
+      {isWebRuntime() && <ServiceHealthBanner />}
       <Header
         streak={streak}
         xp={xp}

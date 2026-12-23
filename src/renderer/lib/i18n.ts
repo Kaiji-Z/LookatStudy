@@ -482,6 +482,14 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.group_presets": "预设",
     "model.manager.model_unselected": "还没选模型",
 
+    // serve 看门狗横幅(手机 web 模式;学习服务被系统后台挂起时)
+    "serve.down_title": "学习服务没有响应",
+    "serve.down_hint": "手机可能把 Termux 挂起了。点「重试」试试;一直没响应就按下面给 Termux 放行后台。",
+    "serve.wake_termux": "唤醒 Termux",
+    "serve.fix_guide": "怎么永久解决",
+    "serve.retry": "重试",
+    "serve.other_brands": "别的品牌 / 通用",
+
     // —— v0.38 设置抽屉模型卡/看图状态卡 ——
     "settings.modelcard.manage": "管理模型",
     "settings.modelcard.configure": "配置",
@@ -1437,6 +1445,14 @@ const translations: Record<Lang, Record<string, string>> = {
     "model.manager.back": "Back",
     "model.manager.group_presets": "Presets",
     "model.manager.model_unselected": "No model selected",
+
+    // Serve watchdog banner (mobile web; learning service frozen by the system)
+    "serve.down_title": "Learning service not responding",
+    "serve.down_hint": "Your phone may have frozen Termux in the background. Try Retry; if it stays silent, allow Termux to run in the background below.",
+    "serve.wake_termux": "Wake Termux",
+    "serve.fix_guide": "How to fix permanently",
+    "serve.retry": "Retry",
+    "serve.other_brands": "Other brands / generic",
 
     // —— v0.38 drawer model card / vision status card ——
     "settings.modelcard.manage": "Manage models",

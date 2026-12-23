@@ -11,8 +11,14 @@
 import { API_CHANNELS } from "@shared/api-channels";
 import { WS_PROTOCOL_VERSION, type WsServerFrame } from "@shared/ws-protocol";
 import type { LookatStudyApi } from "../../preload/index.js";
+import { PROBE_INTERVAL_MS, PROBE_TIMEOUT_MS, initialHealthState, reduceHealth, type ServeHealthState } from "./serve-health.js";
 
 const TOKEN_KEY = "ls-serve-token";
+
+/** 健康事件(横幅的唯一数据源):detail = { health: "ok" | "down" } */
+export const SERVE_HEALTH_EVENT = "lookatstudy-serve-health";
+/** 横幅「重试」发这个事件请求一次有界探活(不许直接调 invoke——它 300s 才超时) */
+export const SERVE_PROBE_EVENT = "lookatstudy-serve-probe";
 
 function readToken(): string {
   const fromUrl = new URLSearchParams(window.location.search).get("token");
@@ -40,10 +46,74 @@ interface Pending {
 /** 已连接的 WS 客户端 + invoke/on 两类调用面 */
 class WebTransport {
   private ws: WebSocket | null = null;
-  private everOpened = false;
   private pending = new Map<string, Pending>();
   private listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   private connectPromise: Promise<WebSocket> | null = null;
+
+  /* ---------- 服务健康看门狗(2026-12-23;状态机在 lib/serve-health) ----------
+   * 冻结的服务是「WS 连得上、不回话」:invoke 会静默挂到 300s,旧的断线单发重连也救不了。
+   * 这里用轻量通道 settings:has 做有界探活(3.5s),触发时机:回到前台 / 网络恢复 / WS 断开 /
+   * invoke 超时 / 前台每 20s;失败按 2s→4s→8s→15s 退避重探(重连也顺路走这条:探活就是一次
+   * 真调用)。健康变化广播 lookatstudy-serve-health 事件,横幅据此显隐。 */
+  private health: ServeHealthState = initialHealthState();
+  private probing = false;
+  private probeTimer: number | null = null;
+  private pollTimer: number | null = null;
+
+  private setHealth(next: ServeHealthState): void {
+    const changed = next.health !== this.health.health;
+    this.health = next;
+    if (changed) {
+      window.dispatchEvent(new CustomEvent(SERVE_HEALTH_EVENT, { detail: { health: next.health } }));
+    }
+  }
+
+  private scheduleProbe(delayMs: number | null): void {
+    if (this.probeTimer !== null || delayMs === null) return;
+    this.probeTimer = window.setTimeout(() => {
+      this.probeTimer = null;
+      void this.probe();
+    }, delayMs);
+  }
+
+  /** 一次有界探活:成功恢复 ok(横幅自动消失),失败判 down 并按退避安排下一次 */
+  async probe(): Promise<void> {
+    if (this.probing) return;
+    this.probing = true;
+    let timer = 0;
+    try {
+      const call = this.invoke("settings:has", "active_provider");
+      void call.catch(() => {}); // 探活放弃后飞着的调用不许变成 unhandled rejection
+      await Promise.race([
+        call,
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error("探活超时")), PROBE_TIMEOUT_MS);
+        }),
+      ]);
+      this.setHealth(reduceHealth(this.health, { type: "probe_ok" }));
+    } catch {
+      this.setHealth(reduceHealth(this.health, { type: "probe_fail" }));
+      this.scheduleProbe(this.health.backoffMs);
+    } finally {
+      window.clearTimeout(timer);
+      this.probing = false;
+    }
+  }
+
+  /** web 模式装好 api 后调用:立即探活一次 + 前台每 20s 轮询 + 回前台/网络恢复/请求探活触发 */
+  startPolling(): void {
+    if (this.pollTimer !== null) return;
+    this.pollTimer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void this.probe();
+    }, PROBE_INTERVAL_MS);
+    void this.probe();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void this.probe();
+    });
+    window.addEventListener("online", () => void this.probe());
+    window.addEventListener(SERVE_PROBE_EVENT, () => void this.probe());
+  }
 
   private connect(): Promise<WebSocket> {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) return Promise.resolve(this.ws);
@@ -63,14 +133,19 @@ class WebTransport {
         }
       }, 5000);
       ws.addEventListener("open", () => {
-        this.everOpened = true;
         window.clearTimeout(openTimer);
+        if (this.probeTimer !== null) {
+          // 拨通了:挂着的退避重探作废(探活本来就是要确认这一刻)
+          window.clearTimeout(this.probeTimer);
+          this.probeTimer = null;
+        }
+        this.setHealth(reduceHealth(this.health, { type: "reset" }));
         if (!settled) {
           settled = true;
           this.connectPromise = null;
           resolveConnect(ws);
         }
-        // 断线自动重连(指数退避);重连成功后不补发错过的 event(v1:刷新页面兜底)
+        // 断线自动重连由看门狗接管(退避 2s→15s,见 close);重连成功后不补发错过的 event(v1:刷新页面兜底)
       });
       ws.addEventListener("message", (ev) => {
         let frame: WsServerFrame | null = null;
@@ -110,13 +185,14 @@ class WebTransport {
           window.clearTimeout(p.timer);
           p.reject(new Error(msg));
         }
-        if (ev.code === 4001) this.everOpened = false;
         this.pending.clear();
         if (ev.code === 4001) {
           window.dispatchEvent(new CustomEvent(TOKEN_REJECTED_EVENT));
           return; // 不重连:token 不对重连也一样被拒,等用户在令牌门重输
         }
-        if (this.everOpened) window.setTimeout(() => void this.connect().catch(() => {}), 2000);
+        // 连接过又断开:交给看门狗探活(它同时就是重连——invoke 会重新拨号),
+        // 失败按 2s→15s 退避重探,不再单发一次就放弃
+        void this.probe();
       });
       ws.addEventListener("error", () => {
         /* close 会跟着来,统一在 close 处理 */
@@ -142,6 +218,9 @@ class WebTransport {
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.pending.delete(id);
+        // 调用超时 = 服务可能被挂起(冻结的特征就是「连着但不回话」):立刻探活一次,
+        // 别等 20s 轮询。注意探活是 3.5s 有界的,不会像这个 300s 一样把用户吊着。
+        void this.probe();
         reject(new Error(`调用 ${channel} 超时`));
       }, 300_000); // 长任务(导入/出题/本地 whisper 转录)允许 5 分钟
       this.pending.set(id, { resolve, reject, timer });
@@ -236,6 +315,8 @@ export async function installWebApi(): Promise<void> {
   (window as { api?: unknown }).api = api as unknown as LookatStudyApi;
   // web 运行时标记:无 Electron 能力的面(桌宠窗等)靠它隐藏入口/降级
   (window as { __lookatstudyWeb?: boolean }).__lookatstudyWeb = true;
+  // 服务健康看门狗:立即探活一次 + 前台轮询(横幅数据源)
+  transport.startPolling();
 }
 
 /** 测试用:直接拿传输层(不经 window) */
